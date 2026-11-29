@@ -121,4 +121,15 @@ public class ProductionTests
 
         Production.FleetMedianRatio(ratios).Should().Be(0.60m);
     }
+
+    [Theory]
+    [InlineData(ProductionHealth.Excellent, false)]
+    [InlineData(ProductionHealth.Good, true)]
+    [InlineData(ProductionHealth.Warning, true)]
+    [InlineData(ProductionHealth.Critical, true)]
+    [InlineData(ProductionHealth.Offline, true)]
+    public void FR_P2_AnythingShortOfExcellent_NeedsALook(ProductionHealth health, bool needsALook)
+    {
+        Production.NeedsALook(health).Should().Be(needsALook);
+    }
 }

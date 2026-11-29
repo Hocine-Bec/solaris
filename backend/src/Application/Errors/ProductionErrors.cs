@@ -13,6 +13,13 @@ public static class ProductionErrors
     public static readonly Error NotAYear =
         new(ErrorKind.Invalid, "validation_failed", $"Year must be between {EarliestYear} and {LatestYear}.", "Year");
 
+    /// <summary>The longest range of the fleet's days one request reads (FR-P5): a quarter.</summary>
+    public const int LongestRangeDays = 92;
+
+    public static readonly Error NotARange =
+        new(ErrorKind.Invalid, "validation_failed",
+            $"From and To are dates (yyyy-MM-dd), From on or before To, at most {LongestRangeDays} days apart counting both.", "From");
+
     public static readonly Error NotAMonth =
         new(ErrorKind.Invalid, "validation_failed", "Month must be between 1 and 12.", "Month");
 }

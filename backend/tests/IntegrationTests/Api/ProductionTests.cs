@@ -12,8 +12,7 @@ using TestUtilities.Database;
 
 namespace IntegrationTests.Api;
 
-// The three production views (FR-P2, FR-P3, FR-P4) over real readings. Built naive on purpose: every request adds
-// the readings up again (P4b's before).
+// The production views (FR-P2 to FR-P5) over real readings, added up by the rollup job as ingestion would have them.
 public class ProductionTests(PostgresFixture database) : ApiTestBase(database)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -66,6 +65,54 @@ public class ProductionTests(PostgresFixture database) : ApiTestBase(database)
     private static int CountOf(JsonElement fleet, string health) =>
         fleet.GetProperty("counts").EnumerateArray().Single(c => c.GetProperty("health").GetString() == health)
             .GetProperty("count").GetInt32();
+
+    private static string Iso(DateOnly day) => day.ToString("yyyy-MM-dd");
+
+    private static DateOnly DayOf(JsonElement row) => DateOnly.Parse(row.GetProperty("day").GetString()!);
+
+    /// <summary>Puts an installation's address in another state: what it should make, and where the map counts it.</summary>
+    private async Task MoveToStateAsync(int installationId, string state)
+    {
+        await Context.Database.ExecuteSqlAsync(
+            $"UPDATE addresses SET state = {state} WHERE id = (SELECT address_id FROM installations WHERE id = {installationId})", Ct);
+        Context.ChangeTracker.Clear();
+    }
+
+    /// <summary>Switches a system off at a moment in the past, as Deactivate would have then.</summary>
+    private async Task SwitchedOffAsync(int installationId, DateTime at)
+    {
+        await Context.Database.ExecuteSqlAsync(
+            $"UPDATE installations SET status = 'Deactivated', status_changed_at = {at} WHERE id = {installationId}", Ct);
+        Context.ChangeTracker.Clear();
+    }
+
+    /// <summary>
+    /// Eleven systems, enough for a fleet's median (ADR 15), and two days: on the clear one ten made what they should and
+    /// one made half; on the storm the ten made 30% and the one 15%. Eleven quote forms is past the limit per address
+    /// (BR-S1), so the API runs with it off, as the measurement runs do.
+    /// </summary>
+    private async Task<(HttpClient Admin, List<int> Ids, DateOnly Clear, DateOnly Storm)> ClearDayThenStormAsync()
+    {
+        CreateClient(environment: "Development",
+            settings: new Dictionary<string, string> { ["RateLimiting:Enabled"] = "false" }).Dispose();
+        var (admin, first, _) = await SwitchedOnAsync();
+        var ids = new List<int> { first };
+        for (var n = 2; n <= 11; n++)
+            ids.Add((await SwitchedOnAsync($"{n} Storm Ln")).Id);
+        foreach (var id in ids)
+            await ActiveSinceAsync(id, 10);
+
+        var storm = FleetDay();
+        var clear = storm.AddDays(-1);
+        foreach (var (day, kept, lagged) in new[] { (clear, 1.00m, 0.50m), (storm, 0.30m, 0.15m) })
+        {
+            var expected = Production.ExpectedKwh(8.4m, "TX", day.Month);
+            foreach (var id in ids.Take(10))
+                await GiveReadingsAsync(id, day, UsTimeZones.Central, expected * kept);
+            await GiveReadingsAsync(ids[10], day, UsTimeZones.Central, expected * lagged);
+        }
+        return (admin, ids, clear, storm);
+    }
 
     [Fact]
     public async Task FR_P2_TheFleetsDay_CountsEveryHealth_AndNamesTheWorst()
@@ -215,7 +262,7 @@ public class ProductionTests(PostgresFixture database) : ApiTestBase(database)
     }
 
     [Fact]
-    public async Task FR_P3_AMonth_ListsItsDays_FromTheDayItWasSwitchedOn()
+    public async Task FR_P3_AMonth_ListsItsEndedDays_FromTheDayItWasSwitchedOn()
     {
         // Arrange
         var (admin, id, _) = await SwitchedOnAsync();
@@ -226,15 +273,60 @@ public class ProductionTests(PostgresFixture database) : ApiTestBase(database)
         // Act
         var month = await OkJsonAsync(admin.GetAsync($"/api/production/installations/{id}/years/{day.Year}/months/{day.Month}", Ct));
 
-        // Assert - switched on 60 days ago, so every day of the month is listed, in order
+        // Assert - switched on 60 days ago, so every day of the month is listed, in order, up to the last one that has
+        // ended there: the day under way and the days to come aren't days that made nothing
         var days = month.GetProperty("days").EnumerateArray().ToList();
-        days.Should().HaveCount(DateTime.DaysInMonth(day.Year, day.Month));
-        days.Select(d => DateOnly.Parse(d.GetProperty("day").GetString()!)).Should().BeInAscendingOrder();
-        var its = days.Single(d => d.GetProperty("day").GetString() == day.ToString("yyyy-MM-dd"));
+        days.Select(DayOf).Should().Equal(Enumerable.Range(1, day.Day).Select(d => new DateOnly(day.Year, day.Month, d)));
+        var its = days.Single(d => DayOf(d) == day);
         its.GetProperty("actualKwh").GetDecimal().Should().Be(30m);
         its.GetProperty("expectedKwh").GetDecimal().Should().Be(Production.ExpectedKwh(8.4m, "TX", day.Month));
         month.GetProperty("actualKwh").GetDecimal().Should().Be(30m);
-        month.GetProperty("expectedKwh").GetDecimal().Should().Be(days.Sum(d => d.GetProperty("expectedKwh").GetDecimal()));
+        month.GetProperty("expectedKwh").GetDecimal().Should().Be(Production.ExpectedKwh(8.4m, "TX", day.Month) * day.Day);
+    }
+
+    [Fact]
+    public async Task FR_P3_ADayWithNoReadings_IsNotReported_AndOffline()
+    {
+        // Arrange - readings on the last day that ended, none the day before
+        var (admin, id, _) = await SwitchedOnAsync();
+        var day = LocalDays.LastDayEnded(UsTimeZones.Central, DateTime.UtcNow);
+        await ActiveSinceAsync(id, 60);
+        await GiveReadingsAsync(id, day, UsTimeZones.Central, Production.ExpectedKwh(8.4m, "TX", day.Month));
+
+        // Act
+        var month = await OkJsonAsync(admin.GetAsync(
+            $"/api/production/installations/{id}/years/{day.AddDays(-1).Year}/months/{day.AddDays(-1).Month}", Ct));
+
+        // Assert - a day with no readings isn't a day that made 0 kWh: it is marked, and Offline
+        var silent = month.GetProperty("days").EnumerateArray().Single(d => DayOf(d) == day.AddDays(-1));
+        silent.GetProperty("reported").GetBoolean().Should().BeFalse();
+        silent.GetProperty("health").GetString().Should().Be("Offline");
+        silent.GetProperty("actualKwh").GetDecimal().Should().Be(0m);
+        var year = await OkJsonAsync(admin.GetAsync($"/api/production/installations/{id}/years/{day.Year}", Ct));
+        var reported = year.GetProperty("days").EnumerateArray().Single(d => DayOf(d) == day);
+        reported.GetProperty("reported").GetBoolean().Should().BeTrue();
+        reported.GetProperty("health").GetString().Should().Be("Excellent");
+    }
+
+    [Fact]
+    public async Task ADR15_ASystemsDays_AreJudgedAgainstTheFleet_AsTheDashboardJudgesThem()
+    {
+        // Arrange
+        var (admin, ids, _, storm) = await ClearDayThenStormAsync();
+
+        // Act
+        var keptPace = await OkJsonAsync(admin.GetAsync($"/api/production/installations/{ids[0]}/years/{storm.Year}/months/{storm.Month}", Ct));
+        var lagged = await OkJsonAsync(admin.GetAsync($"/api/production/installations/{ids[10]}/years/{storm.Year}", Ct));
+        var fleet = await FleetAsync(admin);
+
+        // Assert - on the storm, the system that made 30% with everyone else is Excellent, the one that made half of
+        // that is Critical; the same as the fleet's page says of that day
+        string HealthOn(JsonElement view) =>
+            view.GetProperty("days").EnumerateArray().Single(d => DayOf(d) == storm).GetProperty("health").GetString()!;
+        HealthOn(keptPace).Should().Be("Excellent");
+        HealthOn(lagged).Should().Be("Critical");
+        var worst = fleet.GetProperty("worst").EnumerateArray().Single();
+        (worst.GetProperty("installationId").GetInt32(), worst.GetProperty("health").GetString()).Should().Be((ids[10], "Critical"));
     }
 
     [Fact]
@@ -259,6 +351,147 @@ public class ProductionTests(PostgresFixture database) : ApiTestBase(database)
         var switchedOn = LocalDays.LocalDateOf(DateTime.UtcNow.AddDays(-60), UsTimeZones.Central);
         months.Where(m => m.GetProperty("month").GetInt32() < switchedOn.Month)
             .Should().OnlyContain(m => m.GetProperty("expectedKwh").GetDecimal() == 0m);
+    }
+
+    [Fact]
+    public async Task FR_P4_AYear_CarriesItsEndedDays_ThatAddUpToItsMonths()
+    {
+        // Arrange
+        var (admin, id, _) = await SwitchedOnAsync();
+        var day = LocalDays.LastDayEnded(UsTimeZones.Central, DateTime.UtcNow);
+        await ActiveSinceAsync(id, 60);
+        await GiveReadingsAsync(id, day, UsTimeZones.Central, 42m);
+
+        // Act
+        var year = await OkJsonAsync(admin.GetAsync($"/api/production/installations/{id}/years/{day.Year}", Ct));
+
+        // Assert - every day from the switch-on (or 1 January) to the last that has ended, and each month is its days
+        var switchedOn = LocalDays.LocalDateOf(DateTime.UtcNow.AddDays(-60), UsTimeZones.Central);
+        var first = switchedOn.Year == day.Year ? switchedOn : new DateOnly(day.Year, 1, 1);
+        var days = year.GetProperty("days").EnumerateArray().ToList();
+        days.Select(DayOf).Should().Equal(Enumerable.Range(0, day.DayNumber - first.DayNumber + 1).Select(first.AddDays));
+        foreach (var month in year.GetProperty("months").EnumerateArray())
+        {
+            var its = days.Where(d => DayOf(d).Month == month.GetProperty("month").GetInt32()).ToList();
+            month.GetProperty("actualKwh").GetDecimal().Should().Be(its.Sum(d => d.GetProperty("actualKwh").GetDecimal()));
+            month.GetProperty("expectedKwh").GetDecimal().Should().Be(its.Sum(d => d.GetProperty("expectedKwh").GetDecimal()));
+        }
+    }
+
+    [Fact]
+    public async Task FR_P2_TheFleetsDay_TotalsWhatItMade_AndCountsEachState()
+    {
+        // Arrange - one system in Texas that made 20 kWh, one in Arizona that said nothing
+        var (admin, texas, _) = await SwitchedOnAsync();
+        var (_, arizona, _) = await SwitchedOnAsync("2 Desert Rd");
+        await MoveToStateAsync(arizona, "AZ");
+        var day = FleetDay();
+        foreach (var id in new[] { texas, arizona })
+            await ActiveSinceAsync(id, 10);
+        await GiveReadingsAsync(texas, day, UsTimeZones.Central, 20m);
+
+        // Act
+        var fleet = await FleetAsync(admin);
+
+        // Assert - what it should have made counts the silent system too; each state counts its own systems
+        fleet.GetProperty("actualKwh").GetDecimal().Should().Be(20m);
+        fleet.GetProperty("expectedKwh").GetDecimal().Should()
+            .Be(Production.ExpectedKwh(8.4m, "TX", day.Month) + Production.ExpectedKwh(8.4m, "AZ", day.Month));
+        var states = fleet.GetProperty("states").EnumerateArray().ToList();
+        states.Select(s => s.GetProperty("state").GetString()).Should().Equal("AZ", "TX");
+        states.Should().OnlyContain(s => s.GetProperty("counts").GetArrayLength() == 5
+            && s.GetProperty("counts").EnumerateArray().Sum(c => c.GetProperty("count").GetInt32()) == 1);
+        CountOf(states[0], "Offline").Should().Be(1);
+    }
+
+    [Fact]
+    public async Task FR_P2_ASystemSwitchedOffToday_StillCountsForTheDayItRan()
+    {
+        // Arrange
+        var (admin, running, _) = await SwitchedOnAsync();
+        var (_, stopped, _) = await SwitchedOnAsync("2 Other St");
+        foreach (var id in new[] { running, stopped })
+            await ActiveSinceAsync(id, 10);
+        await SwitchedOffAsync(stopped, DateTime.UtcNow);
+
+        // Act
+        var fleet = await FleetAsync(admin);
+
+        // Assert - the fleet's day ended before it was switched off: it was there, and said nothing
+        fleet.GetProperty("installations").GetInt32().Should().Be(2);
+        fleet.GetProperty("worst").EnumerateArray().Select(w => w.GetProperty("installationId").GetInt32()).Should().Contain(stopped);
+    }
+
+    [Fact]
+    public async Task FR_P5_TheFleetsDays_GiveEachDaysPace_AndAStormMovesThePaceNotTheCount()
+    {
+        // Arrange
+        var (admin, _, clear, storm) = await ClearDayThenStormAsync();
+
+        // Act
+        var trend = await OkJsonAsync(admin.GetAsync($"/api/production/fleet/days?from={Iso(clear)}&to={Iso(storm)}", Ct));
+
+        // Assert - the pace falls from the table's to 30%, and the same one system needs a look on both days
+        var days = trend.GetProperty("days").EnumerateArray().ToList();
+        days.Select(DayOf).Should().Equal(clear, storm);
+        days[0].GetProperty("fleetMedianRatio").GetDecimal().Should().BeApproximately(1.00m, 0.001m);
+        days[1].GetProperty("fleetMedianRatio").GetDecimal().Should().BeApproximately(0.30m, 0.001m);
+        days.Should().OnlyContain(d => d.GetProperty("needsALook").GetInt32() == 1
+            && d.GetProperty("installations").GetInt32() == 11 && d.GetProperty("reporting").GetInt32() == 11);
+    }
+
+    [Fact]
+    public async Task FR_P5_ASystemSwitchedOff_CountsOnlyForTheDaysItRan_AndNoDayStillRunningIsListed()
+    {
+        // Arrange - switched off two days ago, the other still running; asked for a week into the future too
+        var (admin, running, _) = await SwitchedOnAsync();
+        var (_, stopped, _) = await SwitchedOnAsync("2 Other St");
+        foreach (var id in new[] { running, stopped })
+            await ActiveSinceAsync(id, 10);
+        var offAt = DateTime.UtcNow.AddDays(-2);
+        await SwitchedOffAsync(stopped, offAt);
+        var last = FleetDay();
+        var from = last.AddDays(-4);
+
+        // Act
+        var trend = await OkJsonAsync(admin.GetAsync($"/api/production/fleet/days?from={Iso(from)}&to={Iso(last.AddDays(7))}", Ct));
+
+        // Assert - two systems up to the day it was switched off, one after; nothing after the dashboard's day.
+        // Too few report for a median (ADR 15), so the pace is null
+        var off = LocalDays.LocalDateOf(offAt, UsTimeZones.Central);
+        var days = trend.GetProperty("days").EnumerateArray().ToList();
+        days.Select(DayOf).Should().Equal(Enumerable.Range(0, 5).Select(from.AddDays));
+        days.Select(d => d.GetProperty("installations").GetInt32()).Should().Equal(days.Select(d => DayOf(d) <= off ? 2 : 1));
+        days.Should().OnlyContain(d => d.GetProperty("fleetMedianRatio").ValueKind == JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task FR_P5_ARangeThatIsntOne_Is400()
+    {
+        var admin = await CreateClientAsAsync(UserRole.Admin);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var responses = new[]
+        {
+            await admin.GetAsync($"/api/production/fleet/days?from={Iso(today)}", Ct),
+            await admin.GetAsync($"/api/production/fleet/days?from={Iso(today)}&to={Iso(today.AddDays(-1))}", Ct),
+            await admin.GetAsync($"/api/production/fleet/days?from={Iso(today.AddDays(-92))}&to={Iso(today)}", Ct),
+            await admin.GetAsync($"/api/production/fleet/days?from=yesterday&to={Iso(today)}", Ct),
+        };
+
+        foreach (var bad in responses)
+            await ShouldBeProblemAsync(bad, HttpStatusCode.BadRequest, "validation_failed");
+    }
+
+    [Fact]
+    public async Task FR_P5_WithNoActiveInstallations_TheTrendIsEmpty()
+    {
+        var admin = await CreateClientAsAsync(UserRole.Admin);
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var trend = await OkJsonAsync(admin.GetAsync($"/api/production/fleet/days?from={Iso(today.AddDays(-29))}&to={Iso(today)}", Ct));
+
+        trend.GetProperty("days").GetArrayLength().Should().Be(0);
     }
 
     [Fact]

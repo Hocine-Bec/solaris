@@ -37,6 +37,12 @@ public static class Production
     }
 
     /// <summary>
+    /// Whether a day's health asks the office to look (FR-P2): anything short of Excellent, Offline included. The
+    /// dashboard's worst list and the fleet's trend count the same systems.
+    /// </summary>
+    public static bool NeedsALook(ProductionHealth health) => health != ProductionHealth.Excellent;
+
+    /// <summary>
     /// How a day went (BR-P2). <paramref name="actualKwh"/> is null when the day has no readings at all, which is
     /// Offline whatever the fleet did. <paramref name="fleetMedianRatio"/> is the day's middle ratio, or null when
     /// too few systems reported: then the ratio is read as it is, as it was before ADR 15.

@@ -1,6 +1,6 @@
 # 15. A day's health is judged against the fleet, not against the table alone
 
-**Status:** Accepted · **Last changed:** 2026-11-27
+**Status:** Accepted · **Last changed:** 2026-11-29
 
 **Context:** BR-P1 expects a day's production from the system's size and the month's average peak sun hours for its
 state (`PeakSunHours`). Those are long-term averages with no weather in them. Judged against them alone, a cloudy
@@ -25,7 +25,11 @@ The median, not the mean, so a handful of dead systems doesn't drag the standard
 normal. Only systems that reported count: a silent system is Offline, and counting its zero would pull the middle
 towards nothing. Below **10** reporting systems there is no meaningful middle — two bad systems would swing it — so
 the ratio is judged on its own, which is B. A system switched on during a day is not judged on the days before it:
-it wasn't there to produce anything.
+it wasn't there to produce anything; a system deactivated since still counts for the days it ran.
+
+Every view judges a day this way, a system's own month and year included: a day's health is the same on the fleet's
+page and on the system's, and a run of bad days there means it fell behind its neighbours, not that the weather was
+poor.
 
 ## Trade-offs
 Health now answers "is this system keeping pace with its neighbours", not "is it producing well". On a genuinely
@@ -33,7 +37,8 @@ dark day a system making almost nothing can read Excellent, because the fleet ma
 system still reads Offline, and one that falls behind its neighbours still reads Critical. A day's health can
 change as late data arrives for other systems. That is why health isn't stored: the daily rollups hold only what
 each system's readings say, and health is worked out from that day's rows when the day is read (decided with the
-rollups, 2026-11-27), so adding up one installation's day never needs anyone else's readings. While the fleet is under ten reporting systems, every day falls back to B, so the early weeks of
+rollups, 2026-11-27), so adding up one installation's day never needs anyone else's readings. The cost moves to reading: a system's
+month or year reads every system's rollups for those days, to find each day's median. While the fleet is under ten reporting systems, every day falls back to B, so the early weeks of
 a deployment behave as B did.
 
 ## Alternative that could also work

@@ -42,10 +42,16 @@ endpoints: routes and field names are defined by the API itself. Terms are defin
   response says how many readings were accepted, how many were duplicates, and which were rejected and why.
 - **FR-T3** — Late readings, up to 30 days old, are accepted and correct the affected days (BR-P3).
 - **FR-P1** — Each installation has one production row per local day, added up from its readings: actual kWh. Its expected kWh (BR-P1) and its health (BR-P2) are worked out when the day is read: the first from the system's design, the second from the fleet's day, which a late reading for any system can move.
-- **FR-P2** — **Fleet dashboard:** for the last day that has ended in every time zone the fleet covers, the number of installations per health status,
-  plus the 20 worst performers.
-- **FR-P3** — **Month view:** daily actual vs expected production for one installation and one month.
-- **FR-P4** — **Year view:** monthly totals, actual vs expected, for one installation and one year.
+- **FR-P2** — **Fleet dashboard:** for the last day that has ended in every time zone the fleet covers, what the fleet
+  made against what it should have, the number of installations per health status, those numbers per state, and up
+  to 20 systems that weren't Excellent, worst first.
+- **FR-P3** — **Month view:** daily actual vs expected production for one installation and one month, each day with
+  its health (BR-P2) and whether it sent any readings. Only days that have ended in the installation's time zone
+  are listed, so a day under way, or still to come, never reads as a day that made nothing.
+- **FR-P4** — **Year view:** monthly totals, actual vs expected, for one installation and one year, and its days as
+  in the month view.
+- **FR-P5** — **Fleet trend:** for each day in a range of up to 92 days, the fleet's ratio (BR-P2) and how many
+  systems weren't Excellent, up to the last day that has ended everywhere.
 
 ### Notifications
 - **FR-N1** — Every notification (FR-L6, FR-I7) is delivered at least once, even if the mail server is down for
@@ -128,8 +134,8 @@ endpoints: routes and field names are defined by the API itself. Terms are defin
   for the same day, not with the expected production alone: the weather moves every system together, so a cloudy
   week would otherwise read as a fleet of broken systems ([ADR 15](adr/0015-health-against-the-fleet.md)).
 
-  The day's **fleet ratio** is the median of the ratios of every Active installation that reported at least one
-  reading that day, nationwide. Systems that reported nothing are left out of it: they are Offline, and would
+  The day's **fleet ratio** is the median of the ratios of every installation that was switched on that day and
+  reported at least one reading, nationwide; one deactivated since still counts for the days it ran. Systems that reported nothing are left out of it: they are Offline, and would
   otherwise drag the middle down. With fewer than **10** reporting systems there is no meaningful middle, and the
   ratio is judged on its own.
 

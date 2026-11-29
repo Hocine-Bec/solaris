@@ -6,23 +6,13 @@ namespace Infrastructure.Repositories;
 
 public class EnergyProductionRepo(AppDbContext context) : IEnergyProductionRepo
 {
-    public async Task<IReadOnlyList<(int InstallationId, int ActualWh, int ReadingCount)>> GetDayAsync(DateOnly day)
+    public async Task<IReadOnlyList<(int InstallationId, DateOnly Day, int ActualWh, int ReadingCount)>> GetFleetDaysAsync(
+        DateOnly from, DateOnly to)
     {
         var rows = await context.EnergyProduction.AsNoTracking()
-            .Where(p => p.Day == day)
-            .Select(p => new { p.InstallationId, p.ActualWh, p.ReadingCount })
+            .Where(p => p.Day >= from && p.Day < to)
+            .Select(p => new { p.InstallationId, p.Day, p.ActualWh, p.ReadingCount })
             .ToListAsync();
-        return rows.Select(r => (r.InstallationId, r.ActualWh, r.ReadingCount)).ToList();
-    }
-
-    public async Task<IReadOnlyList<(DateOnly Day, int ActualWh, int ReadingCount)>> GetDaysAsync(
-        int installationId, DateOnly from, DateOnly to)
-    {
-        var rows = await context.EnergyProduction.AsNoTracking()
-            .Where(p => p.InstallationId == installationId && p.Day >= from && p.Day < to)
-            .OrderBy(p => p.Day)
-            .Select(p => new { p.Day, p.ActualWh, p.ReadingCount })
-            .ToListAsync();
-        return rows.Select(r => (r.Day, r.ActualWh, r.ReadingCount)).ToList();
+        return rows.Select(r => (r.InstallationId, r.Day, r.ActualWh, r.ReadingCount)).ToList();
     }
 }

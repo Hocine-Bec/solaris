@@ -73,12 +73,12 @@ public class InstallationRepo(AppDbContext context) : GenericRepo<Installation>(
         return found?.DeviceKeyHash is { } hash ? (found.Id, hash) : null;
     }
 
-    public async Task<IReadOnlyList<Installation>> GetActiveFleetAsync() =>
+    public async Task<IReadOnlyList<Installation>> GetFleetAsync() =>
         await Context.Installations
             .Include(i => i.Address)
             .Include(i => i.Customer)
             .AsNoTracking()
-            .Where(i => i.Status == InstallationStatus.Active)
+            .Where(i => i.Status == InstallationStatus.Active || i.Status == InstallationStatus.Deactivated)
             .OrderBy(i => i.Id)
             .ToListAsync();
 
