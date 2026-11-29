@@ -1,0 +1,12 @@
+Sort  (cost=4.44..4.51 rows=27 width=41) (actual time=0.072..0.075 rows=28.00 loops=1)
+  Sort Key: day
+  Sort Method: quicksort  Memory: 26kB
+  Buffers: shared hit=5
+  ->  Seq Scan on fleet_days f  (cost=0.00..3.80 rows=27 width=41) (actual time=0.024..0.031 rows=28.00 loops=1)
+        Filter: ((day >= '2026-11-01'::date) AND (day < '2026-11-29'::date))
+        Rows Removed by Filter: 92
+        Buffers: shared hit=2
+Planning:
+  Buffers: shared hit=116
+Planning Time: 0.699 ms
+Execution Time: 0.156 ms

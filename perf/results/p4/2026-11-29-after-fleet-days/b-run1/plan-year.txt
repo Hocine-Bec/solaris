@@ -1,0 +1,16 @@
+Sort  (cost=326.99..327.29 rows=118 width=12) (actual time=0.342..0.346 rows=119.00 loops=1)
+  Sort Key: day
+  Sort Method: quicksort  Memory: 28kB
+  Buffers: shared hit=116
+  ->  Bitmap Heap Scan on energy_production e  (cost=5.92..322.93 rows=118 width=12) (actual time=0.034..0.314 rows=119.00 loops=1)
+        Recheck Cond: ((installation_id = 1) AND (day >= '2026-07-30'::date) AND (day < '2026-11-29'::date))
+        Heap Blocks: exact=110
+        Buffers: shared hit=113
+        ->  Bitmap Index Scan on pk_energy_production  (cost=0.00..5.89 rows=118 width=0) (actual time=0.018..0.018 rows=119.00 loops=1)
+              Index Cond: ((installation_id = 1) AND (day >= '2026-07-30'::date) AND (day < '2026-11-29'::date))
+              Index Searches: 1
+              Buffers: shared hit=3
+Planning:
+  Buffers: shared hit=120
+Planning Time: 0.262 ms
+Execution Time: 0.376 ms
