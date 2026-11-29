@@ -445,3 +445,6 @@ $RECYCLE.BIN/
 
 # The measurement fleet's device keys: credentials, even for a throwaway database (ADR 14)
 perf/keys.csv
+
+# The demo tool's device keys when it runs on this machine (docs/operations.md, Demo data): secrets
+demo-devices.csv*

@@ -74,3 +74,5 @@ jobs:
       # The API's image as backend/Dockerfile builds it, from the repository root, pushed nowhere: a Dockerfile that
       # no longer builds fails the pull request. No layer cache: the base images come from Microsoft's registry each run
       - run: docker build -f backend/Dockerfile -t solaris-api .
+      # The demo tool's image (the deployed site's demo data), from the same base images
+      - run: docker build -f backend/tools/Solaris.Demo/Dockerfile -t solaris-demo .

@@ -1,0 +1,15 @@
+# The demo tool's image (its Dockerfile, beside this file), built from the repository root: only the sources it is
+# made from, and the SDK pin. No settings file, no build output.
+**
+!global.json
+!backend/Directory.Build.props
+!backend/Directory.Packages.props
+!backend/src/Domain/**
+!backend/src/Application/**
+!backend/src/Infrastructure/**
+!backend/tools/Solaris.Simulation/**
+!backend/tools/Solaris.Demo/**
+**/bin/
+**/obj/
+**/logs/
+**/*.user
