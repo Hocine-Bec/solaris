@@ -1,0 +1,44 @@
+# The deployed site's one origin (docs/operations.md, Deployment): the API under /api and /health, the staff app
+# under /crm/. Caddy gets and renews the certificate for SITE_ADDRESS itself, and redirects HTTP to HTTPS.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options DENY
+		-Server
+	}
+
+	# The API. Caddy sets X-Forwarded-For and X-Forwarded-Proto itself and ignores the client's own, and passes the
+	# Host on unchanged, which the API's same-origin check compares with the Origin (ADR 7).
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+	handle /health/* {
+		reverse_proxy api:8080
+	}
+
+	# The staff app: a file when one exists, its index.html for any of its own routes
+	redir /crm /crm/
+	handle /crm/* {
+		root * /srv
+		# Vite names each built file after its content, so a file never changes under its name; everything else
+		# (index.html, for every route of the app) is checked again on each visit, so a new release shows at once
+		@assets path /crm/assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@others not path /crm/assets/*
+		header @others Cache-Control no-cache
+		try_files {path} /crm/index.html
+		file_server
+	}
+
+	# Nothing else lives here: the marketing site is hosted elsewhere
+	handle / {
+		redir * /crm/
+	}
+	handle {
+		respond "Not found" 404
+	}
+}

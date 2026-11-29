@@ -211,12 +211,12 @@ Prerequisites: Node.js 22.13+, 24 or 26+, and the Solaris API running
 ([running locally](../../docs/operations.md#running-locally)) on `http://localhost:5228`, with the first Admin's
 settings (`Admin__Name`, `Admin__Email`, `Admin__Password`) to sign in with.
 
-Open the app at `http://localhost:5174`. The session cookie is `Secure`, which browsers accept over plain HTTP only
-from the local machine, so a phone on the network can't keep a session until the app is served over HTTPS.
+Open the app at `http://localhost:5174/crm/` (the path it is deployed under). The session cookie is `Secure`, which
+browsers accept over plain HTTP only from the local machine, so a phone on the network can't keep a session until the app is served over HTTPS.
 
 ```sh
 npm install
-npm run dev        # http://localhost:5174
+npm run dev        # http://localhost:5174/crm/
 ```
 
 ## Configuration

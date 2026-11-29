@@ -1,9 +1,23 @@
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react-swc';
-import { loadEnv, searchForWorkspaceRoot, type ProxyOptions } from 'vite';
+import { loadEnv, searchForWorkspaceRoot, type Plugin, type ProxyOptions } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 const brand = fileURLToPath(new URL('../brand', import.meta.url));
+
+// The deployed site sends / and /crm to /crm/ (deploy/Caddyfile); the development and preview servers do the same, rather
+// than showing Vite's "did you mean /crm/" page.
+const BASE = '/crm/';
+const toBase: Plugin = {
+  name: 'redirect-to-base',
+  configureServer: server => void server.middlewares.use(redirectToBase),
+  configurePreviewServer: server => void server.middlewares.use(redirectToBase),
+};
+function redirectToBase(request: { url?: string }, response: { writeHead(status: number, headers: Record<string, string>): { end(): void } }, next: () => void) {
+  const [path, query] = (request.url ?? '').split(/\?(.*)/s, 2);
+  if (path === '/' || path === BASE.slice(0, -1)) response.writeHead(302, { Location: BASE + (query ? `?${query}` : '') }).end();
+  else next();
+}
 
 export default defineConfig(({ mode }) => {
   // Where the API runs, for the development and preview servers. Not built into the app (no VITE_ prefix).
@@ -22,7 +36,10 @@ export default defineConfig(({ mode }) => {
   };
 
   return {
-    plugins: [react()],
+    // The deployed site serves this app under /crm/, next to the API's /api on the same origin (ADR 7); the
+    // development and preview servers use the same path, so the app is checked as it is deployed.
+    base: BASE,
+    plugins: [react(), toBase],
     server: {
       port: 5174,   // the marketing site's server takes 5173
       proxy,

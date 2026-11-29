@@ -54,7 +54,9 @@ const routes: RouteObject[] = [
   },
 ];
 
-const router = createBrowserRouter(routes);
+// Under the base path Vite builds the app for (/crm/, vite.config.ts), without its trailing slash: React Router
+// wouldn't match /crm itself otherwise.
+const router = createBrowserRouter(routes, { basename: import.meta.env.BASE_URL.replace(/\/$/, '') });
 const queryClient = createQueryClient();
 
 export function App() {

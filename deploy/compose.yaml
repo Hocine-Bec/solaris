@@ -1,0 +1,124 @@
+# The deployed site: Caddy, the API and PostgreSQL 18 on one machine (docs/operations.md, Deployment). Only Caddy
+# publishes ports; it ends TLS and serves the staff app and the API from one origin (ADR 7). The marketing site is
+# hosted elsewhere and sends the quote form across sites (Cors__AllowedOrigins).
+# Settings come from deploy/.env (copy .env.example). The staff app's build goes in deploy/crm/.
+#   docker compose -f deploy/compose.yaml up -d --build
+name: solaris-site
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?is not set; copy deploy/.env.example to deploy/.env and fill it in}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./crm:/srv/crm:ro
+      # The certificates and Caddy's state: kept across restarts, so Let's Encrypt isn't asked again each time
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      edge:
+        # A fixed address, the only one whose forwarded headers the API believes (api: ForwardedHeaders)
+        ipv4_address: 172.30.0.10
+
+  api:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    image: solaris-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # One instance, so no two migrate at once
+      Database__MigrateOnStartup: "true"
+      # No Kerberos here, and the image has no library for it: Npgsql would try GSS encryption first, and log that it
+      # couldn't load it, at every first connection
+      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=solaris;Username=postgres;Password=${POSTGRES_PASSWORD};Gss Encryption Mode=Disable"
+      # The client's address and scheme from Caddy alone: anyone else's X-Forwarded-For is ignored (BR-S1)
+      ForwardedHeaders__KnownNetworks__0: 172.30.0.10/32
+    networks:
+      - edge
+      - data
+
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: solaris
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?is not set; copy deploy/.env.example to deploy/.env and fill it in}
+    volumes:
+      # The 18 image keeps its data under /var/lib/postgresql (in a version folder), so the volume goes there.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "solaris"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+    networks:
+      - data
+
+  # The demo data, run once by hand on the empty database the API has just migrated (docs/operations.md, Demo data):
+  #   docker compose -f deploy/compose.yaml run --rm demo
+  demo:
+    profiles: [demo]
+    build:
+      context: ..
+      dockerfile: backend/tools/Solaris.Demo/Dockerfile
+    image: solaris-demo
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=solaris;Username=postgres;Password=${POSTGRES_PASSWORD};Gss Encryption Mode=Disable"
+      # Only the setting it needs, not the API's secrets; the tool says so if it is missing
+      Demo__Password: ${Demo__Password:-}
+    volumes:
+      # The Active systems' device keys, for the readings simulator; the only copy of them
+      - demo-devices:/demo
+    networks:
+      - data
+
+  # The demo systems still sending, after the seed: every 15 minutes, each system's readings with its own key, straight
+  # to the API on the internal network, as a gateway would (docs/operations.md, Demo data). With the seed, the only
+  # service that mounts the keys:
+  #   docker compose -f deploy/compose.yaml --profile demo up -d simulator
+  simulator:
+    profiles: [demo]
+    image: solaris-demo
+    command: ["simulate"]
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      Demo__ApiUrl: http://api:8080
+    volumes:
+      - demo-devices:/demo
+    networks:
+      - data
+
+networks:
+  # Caddy and the API, and the API's way out (email). Its subnet is pinned so Caddy's address stays the same.
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  # The API and the database only, with no way out: Caddy can't reach the database
+  data:
+    internal: true
+
+volumes:
+  postgres-data:
+  demo-devices:
+  caddy-data:
+  caddy-config:
