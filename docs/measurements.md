@@ -124,7 +124,8 @@ only, and measurement runs use the Development environment with a Release build.
 
 ## 5. Dataset generator
 
-`backend/tools/Solaris.DataGen` is a console app that creates Active installations (4–12 kW), spread across states
+`backend/tools/Solaris.DataGen` (with the production's shape in `backend/tools/Solaris.Simulation`, shared with the
+demo data) is a console app that creates Active installations (4–12 kW), spread across states
 and time zones, and writes their readings with `COPY` (`NpgsqlBinaryImporter`):
 
 ```

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The shape of simulated production, shared by the measurement generator (Solaris.DataGen) and the demo
+       (Solaris.Demo): invented numbers that make generated readings look like a fleet's. -->
+  <PropertyGroup>
+    <RootNamespace>Solaris.Simulation</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Domain\Domain.csproj" />
+  </ItemGroup>
+
+</Project>
