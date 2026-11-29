@@ -8,6 +8,7 @@ using Hangfire.PostgreSql;
 using Hangfire.PostgreSql.Factories;
 using Infrastructure.Auth;
 using Infrastructure.Data;
+using Infrastructure.Health;
 using Infrastructure.Measurement;
 using Infrastructure.Outbox;
 using Infrastructure.Repositories;
@@ -194,6 +195,11 @@ public static class DependencyInjection
         services.AddScoped<IEnergyReadingRepo, EnergyReadingRepo>();
         services.AddScoped<IEnergyProductionRepo, EnergyProductionRepo>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+
+        // Readiness: the database answers (docs/operations.md, Health and logging). The check keeps its own time limits:
+        // a timeout here would only cancel it, and the service would still wait for it to finish.
+        services.AddHealthChecks().AddCheck<DatabaseHealthCheck>(DatabaseHealthCheck.Name,
+            tags: [DatabaseHealthCheck.ReadinessTag]);
         
         // Email: the provider's sender (Email:Provider), which the measurement harness wraps in Development
         services.AddSingleton<IGmailAuthService, GmailAuthService>();

@@ -99,8 +99,14 @@ app.Services.GetRequiredService<IStartupValidator>().Validate();
 app.UseClientAddress();
 
 // One log line per request, with its final status. It comes first, so it sees the status the client gets and an
-// exception reaches it already handled: the exception handler below logs it, once.
-app.UseSerilogRequestLogging();
+// exception reaches it already handled: the exception handler below logs it, once. A health request that succeeded
+// logs at Verbose, so a platform's probe doesn't fill the log; a failed one logs like any other request.
+app.UseSerilogRequestLogging(options => options.GetLevel = (context, _, exception) =>
+    exception is not null || context.Response.StatusCode >= StatusCodes.Status500InternalServerError
+        ? Serilog.Events.LogEventLevel.Error
+        : HealthEndpoints.IsHealthy(context)
+            ? Serilog.Events.LogEventLevel.Verbose
+            : Serilog.Events.LogEventLevel.Information);
 
 // A request its client abandoned ends as 499, logged as such, rather than as an exception reported as a 500.
 app.UseMiddleware<ClientClosedRequest>();
@@ -165,5 +171,6 @@ app.UseAuthorization();
 app.UseRateLimits();
 
 app.MapControllers();
+app.MapHealthEndpoints();
 
 app.Run();
