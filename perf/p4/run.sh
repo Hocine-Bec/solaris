@@ -77,24 +77,35 @@ explain_views() {
          WHERE e.installation_id = 1 AND e.recorded_at >= '$year-01-01' AND e.recorded_at < '$((year + 1))-01-01'
          ORDER BY e.recorded_at" >"$OUT/plan-year.txt"
   else
-    # The fleet's day is one read of that day's rollups; the month and the year, one installation's by the key
-    local day
+    # Every view reads the fleet's installations, then every installation's rollups for its days, and judges each day
+    # against that day's fleet (ADR 15): the fleet's day is one day; a system's month and year, its own days in them,
+    # from its switch-on (or the first of the period) to the last day ended where it stands. Installation 1 stands for
+    # the system asked about.
+    local day on today month_start month_end
     day=$(sql "select (now() AT TIME ZONE '$zone')::date - 1")
+    on=$(sql "select (activated_at AT TIME ZONE time_zone)::date from installations where id = 1")
+    today=$(sql "select (now() AT TIME ZONE time_zone)::date from installations where id = 1")
+    month_start=$(sql "select greatest('$year-$(printf '%02d' "$month")-01'::date, '$on'::date)")
+    month_end=$(sql "select least(('$year-$(printf '%02d' "$month")-01'::date + interval '1 month')::date, '$today'::date)")
     sql "EXPLAIN (ANALYZE, BUFFERS)
-         SELECT e.installation_id AS \"InstallationId\", e.actual_wh AS \"ActualWh\", e.reading_count AS \"ReadingCount\"
-         FROM energy_production AS e
-         WHERE e.day = '$day'" >"$OUT/plan-fleet.txt"
+         SELECT i.id, i.activated_at, i.address_id, i.created_at, i.customer_id, i.device_key_created_at, i.device_key_hash, i.device_key_prefix, i.inverter_type, i.lead_id, i.panel_count, i.status, i.status_changed_at, i.system_size_kw, i.time_zone, i.xmin, a.id, a.city, a.country, a.latitude, a.longitude, a.state, a.street, a.unique_address_hash, a.zip_code, c.id, c.contact_address_id, c.email, c.first_name, c.last_name, c.normalized_email, c.phone_number, c.registration_date, c.status
+         FROM installations AS i
+         INNER JOIN addresses AS a ON i.address_id = a.id
+         INNER JOIN customers AS c ON i.customer_id = c.id
+         WHERE i.status IN ('Active', 'Deactivated')
+         ORDER BY i.id" >"$OUT/plan-installations.txt"
     sql "EXPLAIN (ANALYZE, BUFFERS)
-         SELECT e.day AS \"Day\", e.actual_wh AS \"ActualWh\", e.reading_count AS \"ReadingCount\"
+         SELECT e.installation_id AS \"InstallationId\", e.day AS \"Day\", e.actual_wh AS \"ActualWh\", e.reading_count AS \"ReadingCount\"
          FROM energy_production AS e
-         WHERE e.installation_id = 1 AND e.day >= '$year-$(printf '%02d' "$month")-01'
-           AND e.day < ('$year-$(printf '%02d' "$month")-01'::date + interval '1 month')::date
-         ORDER BY e.day" >"$OUT/plan-month.txt"
+         WHERE e.day >= '$day' AND e.day < '$day'::date + 1" >"$OUT/plan-fleet.txt"
     sql "EXPLAIN (ANALYZE, BUFFERS)
-         SELECT e.day AS \"Day\", e.actual_wh AS \"ActualWh\", e.reading_count AS \"ReadingCount\"
+         SELECT e.installation_id AS \"InstallationId\", e.day AS \"Day\", e.actual_wh AS \"ActualWh\", e.reading_count AS \"ReadingCount\"
          FROM energy_production AS e
-         WHERE e.installation_id = 1 AND e.day >= '$year-01-01' AND e.day < '$((year + 1))-01-01'
-         ORDER BY e.day" >"$OUT/plan-year.txt"
+         WHERE e.day >= '$month_start' AND e.day < '$month_end'" >"$OUT/plan-month.txt"
+    sql "EXPLAIN (ANALYZE, BUFFERS)
+         SELECT e.installation_id AS \"InstallationId\", e.day AS \"Day\", e.actual_wh AS \"ActualWh\", e.reading_count AS \"ReadingCount\"
+         FROM energy_production AS e
+         WHERE e.day >= greatest('$year-01-01'::date, '$on'::date) AND e.day < '$today'" >"$OUT/plan-year.txt"
   fi
   log "plans saved: $(ls "$OUT" | grep -c '^plan-') files"
 }
