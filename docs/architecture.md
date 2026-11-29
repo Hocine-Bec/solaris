@@ -78,8 +78,8 @@ they do.
 ```
 
 One API process holds everything. Several instances can run side by side: the dispatcher and the rollup job
-claim their work with `FOR UPDATE SKIP LOCKED`, and Hangfire coordinates its own jobs. The dispatcher is built, and
-`OutboxCleanupJob` runs daily in Hangfire; the rollup jobs are *(planned)*. A new lead's two emails are outbox
+claim their work with `FOR UPDATE SKIP LOCKED`, and Hangfire coordinates its own jobs. The dispatcher runs every 2 s;
+Hangfire runs `RollupJob` every minute (§8) and `OutboxCleanupJob` daily. A new lead's two emails are outbox
 messages, saved with the lead and sent by the dispatcher (§6). Each holds the lead's id only and the email is
 rendered when it is sent, so no personal details are copied into the outbox. The emails are rendered from the lead in `Infrastructure`: an HTML
 part and a plain-text part, every value from the form HTML-encoded, and the wordmark sent inside the email. The
