@@ -1,0 +1,12 @@
+Bitmap Heap Scan on energy_production e  (cost=404.80..1597.00 rows=28147 width=16) (actual time=1.301..6.822 rows=27738.00 loops=1)
+  Recheck Cond: ((day >= '2026-11-01'::date) AND (day < '2026-11-29'::date))
+  Heap Blocks: exact=770
+  Buffers: shared hit=799
+  ->  Bitmap Index Scan on ix_energy_production_day  (cost=0.00..397.76 rows=28147 width=0) (actual time=1.205..1.205 rows=27738.00 loops=1)
+        Index Cond: ((day >= '2026-11-01'::date) AND (day < '2026-11-29'::date))
+        Index Searches: 1
+        Buffers: shared hit=29
+Planning:
+  Buffers: shared hit=99
+Planning Time: 0.438 ms
+Execution Time: 7.893 ms
