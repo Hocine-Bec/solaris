@@ -4,6 +4,7 @@ using Infrastructure;
 using Infrastructure.Data;
 using Infrastructure.Measurement;
 using Infrastructure.Outbox;
+using Infrastructure.Settings;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -138,11 +139,13 @@ if (app.Environment.IsDevelopment())
     // The background jobs' dashboard (BR-S2): Development only, open there like the API reference, and answering only
     // requests from this machine (Hangfire's own check)
     app.MapHangfireDashboard().AllowAnonymous();
-    
-    // Auto-migrate database in development
+}
+
+// The pending migrations, when the settings ask for them: Development, and the deployed site's single instance
+if (app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value.MigrateOnStartup)
+{
     using var scope = app.Services.CreateScope();
-    var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await context.Database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
 
 // The first Admin, from the Admin settings, when no active Admin exists; the API stops if there is neither (FR-U3).
