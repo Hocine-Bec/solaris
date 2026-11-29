@@ -38,9 +38,12 @@ React. Each app turns a drawing into an SVG with its own small `DrawingSvg` comp
 Two themes, set on any element with `data-theme`: `night` (Night background, white text, the yellow as accent) and
 `limestone` (Limestone background, near-black text, a deep yellow for text and lines on it). Components use the
 roles (`--bg`, `--fg`, `--muted`, `--faint`, `--line`, `--accent`, `--accent-fill`, …), never the palette directly.
-The yellow never means a status: info, positive, warning and negative have their own colours. A status chip shows
-its colour as text and outline on a light wash of itself (10%); every tone's text keeps at least 4.5:1 against its
-wash in both themes (the lowest, 4.67:1, is Deactivated's grey on Night's raised surface; Limestone's positive,
+The yellow never means a status: info, positive, warning and negative have their own colours. On Limestone, warning
+and negative come in two shades: the bright one (`--warning-mark` `#f2792e`, `--negative-mark` `#d80000`) for fills,
+washes and outlines, and a darker one of the same hue (`--warning` `#a6460a`, `--negative` `#c60000`) for text and
+icons, since the bright orange is only 2.49:1 on the page. On Night the bright ones (`#F48C06`, `#ff3535`) are both.
+A status chip shows its colour as text on a light wash (10%) and an outline of its mark; every tone's text keeps at
+least 4.5:1 against its wash in both themes (the lowest, 4.62:1, is negative on Limestone; Limestone's positive,
 `#0f6f35`, is 4.87:1 on the page).
 
 ## Fonts

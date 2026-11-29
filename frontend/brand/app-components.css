@@ -40,7 +40,7 @@
  * least 4.5:1 against its own wash in both themes (the lowest: 4.67:1, the closed grey on Night's raised surface). */
 .tone-neutral { --tone: var(--muted); }
 .tone-closed { --tone: var(--faint); }
-.chip { display: inline-flex; align-items: center; gap: .35rem; height: 1.5rem; padding: 0 .6rem 0 .45rem; border-radius: var(--radius-full); color: var(--tone); background: color-mix(in srgb, var(--tone) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 50%, transparent); font: 500 .66rem/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: .35rem; height: 1.5rem; padding: 0 .6rem 0 .45rem; border-radius: var(--radius-full); color: var(--tone); background: color-mix(in srgb, var(--tone-mark, var(--tone)) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone-mark, var(--tone)) 50%, transparent); font: 500 .66rem/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
 .chip .ic { width: .85rem; height: .85rem; }
 
 /* ===================== Key-value list ===================== */
