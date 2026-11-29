@@ -18,6 +18,7 @@ import { MyWorkItemPage } from './my-work/MyWorkItemPage';
 import { MyWorkPage } from './my-work/MyWorkPage';
 import { LeadsPage } from './leads/LeadsPage';
 import { NotificationsPage } from './notifications/NotificationsPage';
+import { FleetPage } from './production/FleetPage';
 import { SignInPage } from './signin/SignInPage';
 import { UserPage } from './users/UserPage';
 import { UsersPage } from './users/UsersPage';
@@ -27,7 +28,7 @@ const handle = (title: string): RouteHandle => ({ title });
 /** The screens built so far; the other sections show what they will hold. */
 const BUILT: Record<string, ReactNode> = {
   '/leads': <LeadsPage />, '/customers': <CustomersPage />, '/installations': <InstallationsPage />,
-  '/notifications': <NotificationsPage />, '/users': <UsersPage />, '/my-work': <MyWorkPage />,
+  '/production': <FleetPage />, '/notifications': <NotificationsPage />, '/users': <UsersPage />, '/my-work': <MyWorkPage />,
 };
 
 const routes: RouteObject[] = [
