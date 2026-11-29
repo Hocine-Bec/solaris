@@ -107,6 +107,8 @@ the outbox's `OutboxMessage` (§6). The other entities are *(planned)*, each bui
 | **EnergyReading** | What a system produced in one 15-minute slot | Keyed by the installation and the slot (`slot_start`, UTC), so one slot can be stored only once (BR-T1); `energy_wh` whole watt-hours |
 | **ProductionDirtyDay** | A local day whose rollup is out of date (`production_dirty_days`) | Written with the readings that changed it, in the same statement (BR-P3); keyed by the installation and the day, so a day already marked stays marked once |
 | **EnergyProduction** | The daily production rollup (`energy_production`) | One row per installation and local day, the pair its key; `ActualWh`, `ReadingCount`, `ComputedAt`: only what the readings say, with expected production and health worked out when read (§8) |
+| **FleetDay** | One date of the fleet (`fleet_days`) | Its median ratio (null below ten reporting), how many systems reported, ran and needed a look; kept by the rollup job, the date its key; health is still worked out when read, against the median (ADR 15) |
+| **FleetDirtyDay** | A date whose fleet row is out of date (`fleet_dirty_days`) | Marked with the rollups of that date, in the same statement, and at a switch-on; the date is the key |
 
 Tables for the mechanisms below:
 
@@ -130,6 +132,11 @@ production_dirty_days  installation_id int, day date, PK (installation_id, day)
 energy_production      installation_id int, day date (the local day), actual_wh int, reading_count int,
                        computed_at timestamptz
                        PK (installation_id, day); index (day), for the fleet's day
+
+fleet_dirty_days       day date PK (dates whose fleet row must be worked out again)
+
+fleet_days             day date PK, median_ratio numeric (null below ten reporting), reporting int, running int,
+                       needs_a_look int, computed_at timestamptz
 ```
 
 `energy_wh` is an integer number of watt-hours: 4 bytes instead of a `numeric`, and exact. At 11.4 million
@@ -401,6 +408,13 @@ never means rewriting a thousand other rows.
   commit hands the claimed days back; two runs never take the same day.
 - A reading that lands while its day is being added up waits for that statement's lock on the mark, then marks the
   day again once it commits, so the next batch adds it up with that reading in it.
+- **The fleet's dates, one level up:** the same statement marks each date it wrote in `fleet_dirty_days`, in date
+  order (two runs marking the same dates can't deadlock), and a switch-on marks its first date. After the days, a
+  second step claims marked dates the same way, 50 a transaction, reads their rollups and the installations, and
+  upserts each date's `fleet_days` row with the Domain's rules: the median of the reporting systems' ratios, how many
+  reported, ran and needed a look. A date marked again while it is being worked out waits for the claim, so the next
+  batch works it out with the new rollup. Until then a new date has no row and its systems are judged alone, and a
+  date already worked out keeps its previous median: up to about a minute either way.
 - **A day without a row is a day the system said nothing:** Offline on the fleet's view (BR-P2), nothing produced on
   the month's and the year's. A row added up from no readings means the same. The fleet's view goes through every
   Active installation switched on for the day, so a dead system can't drop out of it; no job writes "nothing" rows.
@@ -418,8 +432,10 @@ Four endpoints, Admin only:
 | Month (FR-P3) | `GET /api/production/installations/{id}/years/{year}/months/{month}` | Each local day of the month that has ended where the system stands, with what it made, what it should have, whether it reported, and its health; and the month's totals of those days. Days before the switch-on, or after a deactivation, aren't days of production and aren't listed |
 | Year (FR-P4) | `GET /api/production/installations/{id}/years/{year}` | The twelve months, each with its totals, the year's, and its days as in the month |
 
-Every view judges a day the same way: the systems that were running that day (Active, or deactivated since, for the
-days before), each against the median of that day's ratios (BR-P2, [ADR 15](adr/0015-health-against-the-fleet.md)).
+Every view judges a day the same way: a system's ratio that day against the date's median in `fleet_days` (BR-P2,
+[ADR 15](adr/0015-health-against-the-fleet.md)), worked out by the rollup job over the systems running that day
+(Active, or deactivated since, for the days before). The trend lists only the dates the job has worked out: a date
+no system reported on has no row.
 So a system's month says what the fleet's page said about the same day, and a system switched off last week still
 counts for the days it ran. A month or a year outside 2000–2100, or a month outside 1–12, is `400`; an installation
 that doesn't exist is `404`.
@@ -429,10 +445,10 @@ every Active installation, one `GROUP BY` per time zone — which is the before 
 
 | View | Query |
 |---|---|
-| Fleet (FR-P2) | That day's rows for every installation, through the index on the day; the median, the health, the states and the 20 worst worked out from them |
-| Trend (FR-P5) | The range's rows for every installation, through the index on the day: one query, judged day by day in memory |
-| Month (FR-P3) | The month's rows for every installation, through the index on the day: the system's days need each day's median |
-| Year (FR-P4) | The year's rows for every installation, the same way, summed by month |
+| Fleet (FR-P2) | That day's rows for every installation, through the index on the day, and its `fleet_days` row; the health, the states and the 20 worst worked out from them |
+| Trend (FR-P5) | The range's `fleet_days` rows, by the key |
+| Month (FR-P3) | One installation's rows for the month, by the key, and the month's `fleet_days` rows |
+| Year (FR-P4) | One installation's rows for the year, by the key, and the year's `fleet_days` rows, summed by month |
 
 ---
 

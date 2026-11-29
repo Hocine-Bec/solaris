@@ -452,6 +452,9 @@ public class ProductionTests(PostgresFixture database) : ApiTestBase(database)
         await SwitchedOffAsync(stopped, offAt);
         var last = FleetDay();
         var from = last.AddDays(-4);
+        // The running one reports every day, so the job works each date out; the stopped one says nothing
+        for (var day = from; day <= last; day = day.AddDays(1))
+            await GiveReadingsAsync(running, day, UsTimeZones.Central, 10m);
 
         // Act
         var trend = await OkJsonAsync(admin.GetAsync($"/api/production/fleet/days?from={Iso(from)}&to={Iso(last.AddDays(7))}", Ct));
@@ -463,6 +466,34 @@ public class ProductionTests(PostgresFixture database) : ApiTestBase(database)
         days.Select(DayOf).Should().Equal(Enumerable.Range(0, 5).Select(from.AddDays));
         days.Select(d => d.GetProperty("installations").GetInt32()).Should().Equal(days.Select(d => DayOf(d) <= off ? 2 : 1));
         days.Should().OnlyContain(d => d.GetProperty("fleetMedianRatio").ValueKind == JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task FR_P5_ADatesNeedsALook_IsTheFleetDaysOwnCount()
+    {
+        // Arrange
+        var (admin, _, _, storm) = await ClearDayThenStormAsync();
+
+        // Act
+        var fleet = await FleetAsync(admin);
+        var trend = await OkJsonAsync(admin.GetAsync($"/api/production/fleet/days?from={Iso(storm)}&to={Iso(storm)}", Ct));
+
+        // Assert - the trend's count for the date is the dashboard's systems below Excellent, Offline included
+        var belowExcellent = new[] { "Good", "Warning", "Critical", "Offline" }.Sum(h => CountOf(fleet, h));
+        trend.GetProperty("days").EnumerateArray().Single().GetProperty("needsALook").GetInt32()
+            .Should().Be(belowExcellent).And.Be(fleet.GetProperty("worst").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task BR_P2_SwitchingOn_MarksItsFirstDate_ForTheFleetsRunningCount()
+    {
+        // Arrange and act - switched on now, before it has sent anything
+        var (_, _, switchedOn) = await SwitchedOnAsync();
+        switchedOn.EnsureSuccessStatusCode();
+
+        // Assert - today's date where it stands is marked, in the switch-on's own transaction
+        var today = LocalDays.LocalDateOf(DateTime.UtcNow, UsTimeZones.Central);
+        (await Context.FleetDirtyDays.AsNoTracking().Select(d => d.Day).ToListAsync(Ct)).Should().Contain(today);
     }
 
     [Fact]

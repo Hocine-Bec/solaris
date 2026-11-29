@@ -68,6 +68,21 @@ public class Installation
 
     public bool IsClosed => Status is InstallationStatus.Cancelled or InstallationStatus.Deactivated;
 
+    /// <summary>
+    /// The local days it was producing (BR-P4): from its switch-on's date to its deactivation's, both included, or on
+    /// while it is Active; null if it was never switched on. A system switched on during a day counts from that day, and
+    /// isn't judged on the days before it (ADR 15).
+    /// </summary>
+    public (DateOnly From, DateOnly? Until)? ProducingDays() =>
+        ActivatedAt is not { } activatedAt
+            ? null
+            : (LocalDays.LocalDateOf(activatedAt, TimeZone),
+                Status == InstallationStatus.Deactivated ? LocalDays.LocalDateOf(StatusChangedAt, TimeZone) : null);
+
+    /// <summary>Whether it was producing on this local day (<see cref="ProducingDays"/>).</summary>
+    public bool WasProducingOn(DateOnly day) =>
+        ProducingDays() is { } days && day >= days.From && (days.Until is not { } until || day <= until);
+
     /// <summary>Active or closed: its design, its time zone and its assignments no longer change.</summary>
     public bool IsFixed => Status == InstallationStatus.Active || IsClosed;
 

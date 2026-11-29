@@ -1,3 +1,4 @@
+using Domain.Entities;
 using Domain.Enums;
 
 namespace Domain.Common;
@@ -36,6 +37,26 @@ public static class Production
         return sorted.Count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2m;
     }
 
+    /// <summary>What this installation should make on a day of this month (BR-P1); nothing before its design is recorded.</summary>
+    public static decimal ExpectedKwh(Installation installation, int month) =>
+        installation.SystemSizeKw is { } size ? ExpectedKwh(size, installation.Address.State, month) : 0m;
+
+    /// <summary>A day's ratio: what it made of what it should; null when it said nothing, or should make nothing.</summary>
+    public static decimal? RatioOf(decimal? actualKwh, decimal expectedKwh) =>
+        actualKwh is { } kwh && expectedKwh > 0 ? kwh / expectedKwh : null;
+
+    /// <summary>
+    /// One date of the fleet (BR-P2): each running system's day, as what it made (null when it said nothing) and what it
+    /// should have. The middle of the ratios of those that reported, how many reported and ran, and how many needed a
+    /// look, each judged against that middle as every view judges it.
+    /// </summary>
+    public static FleetDaySummary SummarizeFleetDay(IReadOnlyCollection<(decimal? ActualKwh, decimal ExpectedKwh)> running)
+    {
+        var median = FleetMedianRatio(running.Select(s => RatioOf(s.ActualKwh, s.ExpectedKwh)).OfType<decimal>().ToList());
+        return new FleetDaySummary(median, running.Count(s => s.ActualKwh is not null), running.Count,
+            running.Count(s => NeedsALook(HealthOf(s.ActualKwh, s.ExpectedKwh, median))));
+    }
+
     /// <summary>
     /// Whether a day's health asks the office to look (FR-P2): anything short of Excellent, Offline included. The
     /// dashboard's worst list and the fleet's trend count the same systems.
@@ -68,3 +89,6 @@ public static class Production
         };
     }
 }
+
+/// <summary>A date of the fleet, worked out (<see cref="Production.SummarizeFleetDay"/>).</summary>
+public sealed record FleetDaySummary(decimal? MedianRatio, int Reporting, int Running, int NeedsALook);

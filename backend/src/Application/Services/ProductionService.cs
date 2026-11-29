@@ -11,15 +11,13 @@ using Domain.Enums;
 namespace Application.Services;
 
 // What the systems produced (FR-P2 to FR-P5). The rules are the Domain's: Production for what a day should make and
-// how it went (BR-P1, BR-P2, ADR 15), LocalDays for which day is which (BR-P4).
+// how it went (BR-P1, BR-P2, ADR 15), LocalDays and Installation.ProducingDays for which day is which (BR-P4).
 //
-// The views read the daily rollups (EnergyProduction), one row per installation and local day, which RollupJob adds
-// up from the readings. A rollup holds only what the readings say: what a day should have made comes from the
-// system's design, and how it went from the fleet's day, both worked out here. A day without a row is a day the
-// system said nothing: Offline, with nothing produced.
-//
-// Every view judges a day the same way (JudgeAsync): the systems running that day, Active or switched off since, each
-// against the middle of that day's ratios. So a system's month says what the fleet's page said about the same day.
+// The views read the daily rollups (EnergyProduction), one row per installation and local day, and each date's fleet
+// (FleetDay), both kept by RollupJob. A system's day is judged when read: its ratio against the median the job keeps
+// for that date, so a system's month says what the fleet's page says about the same day. A date the job hasn't worked
+// out yet has no median, and its systems are judged alone until it has (up to about a minute). A day without a rollup
+// is a day the system said nothing: Offline, with nothing produced.
 public class ProductionService(
     IEnergyProductionRepo production,
     IInstallationRepo installations,
@@ -34,26 +32,40 @@ public class ProductionService(
         if (LastDayEndedEverywhere(fleet) is not { } day)
             return EmptyFleetDay(DateOnly.FromDateTime(Now()));
 
-        var judged = (await JudgeAsync(fleet, day, day)).Single();
-        if (judged.Systems.Count == 0)
+        // The day's rows, one read through the index on the day; a row added up from no readings means the same as none
+        var made = (await production.GetFleetDaysAsync(day, day.AddDays(1)))
+            .Where(r => r.ReadingCount > 0)
+            .ToDictionary(r => r.InstallationId, r => Kwh(r.ActualWh));
+        var median = (await production.GetFleetSummariesAsync(day, day.AddDays(1))).SingleOrDefault()?.MedianRatio;
+        var systems = fleet
+            .Where(i => i.WasProducingOn(day))
+            .Select(i =>
+            {
+                var expected = Production.ExpectedKwh(i, day.Month);
+                decimal? actual = made.TryGetValue(i.Id, out var kwh) ? kwh : null;
+                return (Installation: i, ExpectedKwh: expected, ActualKwh: actual, Ratio: Production.RatioOf(actual, expected),
+                    Health: Production.HealthOf(actual, expected, median));
+            })
+            .ToList();
+        if (systems.Count == 0)
             return EmptyFleetDay(day);
 
-        var worst = judged.Systems
+        var worst = systems
             .Where(s => Production.NeedsALook(s.Health))
             .OrderBy(s => s.Ratio ?? -1m).ThenBy(s => s.Installation.Id)
             .Take(WorstShown)
             .Select(s => new WorstPerformerResponse(s.Installation.Id, AddressResponse.From(s.Installation.Address),
                 s.Installation.Customer.FullName, s.ActualKwh ?? 0m, s.ExpectedKwh, s.Ratio, s.Health.ToString()))
             .ToList();
-        var states = judged.Systems
+        var states = systems
             .GroupBy(s => s.Installation.Address.State)
             .OrderBy(g => g.Key, StringComparer.Ordinal)
             .Select(g => new StateHealthResponse(g.Key, EveryHealthCounted(g.Select(s => s.Health))))
             .ToList();
 
-        return new FleetDayResponse(day, judged.Systems.Count, judged.Reporting, judged.FleetMedianRatio,
-            judged.Systems.Sum(s => s.ActualKwh ?? 0m), judged.Systems.Sum(s => s.ExpectedKwh),
-            EveryHealthCounted(judged.Systems.Select(s => s.Health)), states, worst);
+        return new FleetDayResponse(day, systems.Count, systems.Count(s => s.ActualKwh is not null), median,
+            systems.Sum(s => s.ActualKwh ?? 0m), systems.Sum(s => s.ExpectedKwh),
+            EveryHealthCounted(systems.Select(s => s.Health)), states, worst);
     }
 
     public async Task<FleetDaysResponse> GetFleetDaysAsync(DateOnly from, DateOnly to)
@@ -63,10 +75,10 @@ public class ProductionService(
         if (LastDayEndedEverywhere(fleet) is not { } lastEnded || from > Min(to, lastEnded))
             return new FleetDaysResponse([]);
 
-        var days = await JudgeAsync(fleet, from, Min(to, lastEnded));
+        // The dates the job has worked out; a date with no row at all (no system reported) isn't listed
+        var days = await production.GetFleetSummariesAsync(from, Min(to, lastEnded).AddDays(1));
         return new FleetDaysResponse(days
-            .Select(d => new FleetDaySummaryResponse(d.Day, d.Systems.Count, d.Reporting, d.FleetMedianRatio,
-                d.Systems.Count(s => Production.NeedsALook(s.Health))))
+            .Select(d => new FleetDaySummaryResponse(d.Day, d.Running, d.Reporting, d.MedianRatio, d.NeedsALook))
             .ToList());
     }
 
@@ -99,72 +111,35 @@ public class ProductionService(
 
     // ----
 
-    /// <summary>One system on one day, judged (BR-P2): <see cref="ActualKwh"/> is null when it sent nothing.</summary>
-    private sealed record JudgedSystem(Installation Installation, decimal ExpectedKwh, decimal? ActualKwh, decimal? Ratio, ProductionHealth Health);
-
-    /// <summary>One day of the fleet: the systems running that day, and the middle ratio they were measured against.</summary>
-    private sealed record JudgedDay(DateOnly Day, decimal? FleetMedianRatio, IReadOnlyList<JudgedSystem> Systems)
-    {
-        public int Reporting => Systems.Count(s => s.ActualKwh is not null);
-    }
-
-    /// <summary>The local days a system was producing: from its switch-on, to its switch-off if it has one.</summary>
-    private sealed record Running(Installation Installation, DateOnly From, DateOnly? To)
-    {
-        public bool On(DateOnly day) => day >= From && (To is not { } to || day <= to);
-    }
-
     /// <summary>
-    /// Each day from <paramref name="from"/> to <paramref name="to"/>, both included, judged as the dashboard judges
-    /// it: every system running that day, each against the middle of the day's ratios (ADR 15). One read of the
-    /// rollups for the whole range.
-    /// </summary>
-    private async Task<IReadOnlyList<JudgedDay>> JudgeAsync(IReadOnlyList<Installation> fleet, DateOnly from, DateOnly to)
-    {
-        // A row added up from no readings at all means the same as no row
-        var actual = (await production.GetFleetDaysAsync(from, to.AddDays(1)))
-            .Where(r => r.ReadingCount > 0)
-            .ToDictionary(r => (r.InstallationId, r.Day), r => Kwh(r.ActualWh));
-        var running = fleet.Select(RunningOf).OfType<Running>().ToList();
-
-        var days = new List<JudgedDay>();
-        for (var day = from; day <= to; day = day.AddDays(1))
-        {
-            var measured = running.Where(r => r.On(day)).Select(r =>
-            {
-                var expected = ExpectedFor(r.Installation, day.Month);
-                decimal? kwh = actual.TryGetValue((r.Installation.Id, day), out var made) ? made : null;
-                return (r.Installation, Expected: expected, Actual: kwh, Ratio: RatioOf(kwh, expected));
-            }).ToList();
-
-            // Health is measured against the middle of the day's ratios, so the weather moves everyone together
-            var median = Production.FleetMedianRatio(measured.Where(m => m.Ratio is not null).Select(m => m.Ratio!.Value).ToList());
-            days.Add(new JudgedDay(day, median, measured
-                .Select(m => new JudgedSystem(m.Installation, m.Expected, m.Actual, m.Ratio, Production.HealthOf(m.Actual, m.Expected, median)))
-                .ToList()));
-        }
-        return days;
-    }
-
-    /// <summary>
-    /// One system's days between two dates, both included, each judged against its fleet: only the days it was
-    /// running, and only those that have ended where it stands (BR-P4), so a day under way, or still to come, is never
-    /// read as a day that made nothing.
+    /// One system's days between two dates, both included: only the days it was producing, and only those that have
+    /// ended where it stands (BR-P4), so a day under way, or still to come, is never read as a day that made nothing.
+    /// Its own rows, by the key, each judged against that date's median (ADR 15).
     /// </summary>
     private async Task<IReadOnlyList<DayProductionResponse>> SystemDaysAsync(Installation installation, DateOnly from, DateOnly to)
     {
-        if (RunningOf(installation) is not { } running)
+        if (installation.ProducingDays() is not { } producing)
             return [];
-        var start = Max(from, running.From);
-        var end = Min(Min(to, LocalDays.LastDayEnded(installation.TimeZone, Now())), running.To ?? to);
+        var start = Max(from, producing.From);
+        var end = Min(Min(to, LocalDays.LastDayEnded(installation.TimeZone, Now())), producing.Until ?? to);
         if (start > end)
             return [];
 
-        var days = await JudgeAsync(await installations.GetFleetAsync(), start, end);
-        return days
-            .Select(d => d.Systems.Single(s => s.Installation.Id == installation.Id))
-            .Zip(days, (s, d) => new DayProductionResponse(d.Day, s.ActualKwh ?? 0m, s.ExpectedKwh, s.ActualKwh is not null, s.Health.ToString()))
-            .ToList();
+        var made = (await production.GetDaysAsync(installation.Id, start, end.AddDays(1)))
+            .Where(r => r.ReadingCount > 0)
+            .ToDictionary(r => r.Day, r => Kwh(r.ActualWh));
+        var medians = (await production.GetFleetSummariesAsync(start, end.AddDays(1)))
+            .ToDictionary(d => d.Day, d => d.MedianRatio);
+
+        var days = new List<DayProductionResponse>();
+        for (var day = start; day <= end; day = day.AddDays(1))
+        {
+            var expected = Production.ExpectedKwh(installation, day.Month);
+            decimal? actual = made.TryGetValue(day, out var kwh) ? kwh : null;
+            var health = Production.HealthOf(actual, expected, medians.GetValueOrDefault(day));
+            days.Add(new DayProductionResponse(day, actual ?? 0m, expected, actual is not null, health.ToString()));
+        }
+        return days;
     }
 
     /// <summary>
@@ -177,32 +152,11 @@ public class ProductionService(
         return zones.Count == 0 ? null : LocalDays.LastDayEndedEverywhere(zones, Now());
     }
 
-    /// <summary>
-    /// The local days the system was switched on for, in its own zone; null if it never was. Switched on during a
-    /// day, it counts from that day; switched off during one, up to and including it.
-    /// </summary>
-    private static Running? RunningOf(Installation installation)
-    {
-        if (installation.ActivatedAt is not { } activatedAt)
-            return null;
-        var zone = installation.TimeZone;
-        DateOnly? until = installation.Status == InstallationStatus.Deactivated
-            ? LocalDays.LocalDateOf(installation.StatusChangedAt, zone)
-            : null;
-        return new Running(installation, LocalDays.LocalDateOf(activatedAt, zone), until);
-    }
-
     private static FleetDayResponse EmptyFleetDay(DateOnly day) =>
         new(day, 0, 0, null, 0m, 0m, EveryHealthCounted([]), [], []);
 
-    private static decimal ExpectedFor(Installation installation, int month) =>
-        installation.SystemSizeKw is { } size ? Production.ExpectedKwh(size, installation.Address.State, month) : 0m;
-
     /// <summary>Watt-hours as the kilowatt-hours the views report.</summary>
     private static decimal Kwh(long wh) => wh / (decimal)EnergyReading.WhPerKwh;
-
-    private static decimal? RatioOf(decimal? actual, decimal expected) =>
-        actual is { } kwh && expected > 0 ? kwh / expected : null;
 
     private static DateOnly Min(DateOnly a, DateOnly b) => a < b ? a : b;
     private static DateOnly Max(DateOnly a, DateOnly b) => a > b ? a : b;

@@ -22,6 +22,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     /// <summary>Each installation's local days, added up from its readings (FR-P1).</summary>
     public DbSet<EnergyProduction> EnergyProduction { get; set; }
+    public DbSet<FleetDay> FleetDays { get; set; }
+    public DbSet<FleetDirtyDay> FleetDirtyDays { get; set; }
 
     /// <summary>Notifications waiting to be sent, saved with the event that causes them (BR-N1).</summary>
     public DbSet<OutboxMessage> OutboxMessages { get; set; }

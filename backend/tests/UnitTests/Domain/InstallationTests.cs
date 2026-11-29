@@ -315,4 +315,23 @@ public class InstallationTests
     {
         Customer.StatusFor(installations).Should().Be(expected);
     }
+
+    [Fact]
+    public void ProducingDays_FromItsSwitchOnsDate_ToItsDeactivationsDate_InItsOwnZone()
+    {
+        // Switched on at 03:00 UTC on 10 March: still the 9th in Chicago; switched off at 05:00 UTC on 20 March: the 20th
+        var on = new DateTime(2026, 3, 10, 3, 0, 0, DateTimeKind.Utc);
+        var active = new Installation { Status = InstallationStatus.Active, TimeZone = "America/Chicago", ActivatedAt = on };
+        var off = new Installation
+        {
+            Status = InstallationStatus.Deactivated, TimeZone = "America/Chicago", ActivatedAt = on,
+            StatusChangedAt = new DateTime(2026, 3, 20, 5, 0, 0, DateTimeKind.Utc)
+        };
+
+        active.ProducingDays().Should().Be((new DateOnly(2026, 3, 9), (DateOnly?)null));
+        off.ProducingDays().Should().Be((new DateOnly(2026, 3, 9), (DateOnly?)new DateOnly(2026, 3, 20)));
+        (off.WasProducingOn(new DateOnly(2026, 3, 8)), off.WasProducingOn(new DateOnly(2026, 3, 20)), off.WasProducingOn(new DateOnly(2026, 3, 21)))
+            .Should().Be((false, true, false));
+        new Installation { Status = InstallationStatus.Survey, TimeZone = "America/Chicago" }.ProducingDays().Should().BeNull();
+    }
 }

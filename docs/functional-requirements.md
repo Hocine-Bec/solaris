@@ -151,8 +151,9 @@ endpoints: routes and field names are defined by the API itself. Terms are defin
   system that made little alongside everyone else is healthy, and a system that fell behind the others on a bright
   day is not, even if it met the table. A system that is switched on during a day isn't judged on that day's
   predecessors: it wasn't there to produce anything.
-- **BR-P3 Late data.** When readings arrive for a past day, that day's rollup is recalculated. Recalculating the
-  same day twice gives the same result.
+- **BR-P3 Late data.** When readings arrive for a past day, that day's rollup is recalculated, and so is the fleet's
+  median for that date (BR-P2), which every system's health that day is judged against. Recalculating the same day
+  twice gives the same result.
 - **BR-P4 Local days.** Every installation has a time zone, proposed from its state when it is created and
   confirmed by Admin until the installation is Active; after that it can't change. Its readings are counted per
   local day in that zone, so a day has 92, 96 or 100 fifteen-minute slots (daylight-saving changes; zones without

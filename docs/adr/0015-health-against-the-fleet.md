@@ -1,6 +1,6 @@
 # 15. A day's health is judged against the fleet, not against the table alone
 
-**Status:** Accepted · **Last changed:** 2026-11-29
+**Status:** Accepted · **Last changed:** 2026-11-29 (the median kept by the rollup job)
 
 **Context:** BR-P1 expects a day's production from the system's size and the month's average peak sun hours for its
 state (`PeakSunHours`). Those are long-term averages with no weather in them. Judged against them alone, a cloudy
@@ -36,10 +36,18 @@ Health now answers "is this system keeping pace with its neighbours", not "is it
 dark day a system making almost nothing can read Excellent, because the fleet made almost nothing too; a dead
 system still reads Offline, and one that falls behind its neighbours still reads Critical. A day's health can
 change as late data arrives for other systems. That is why health isn't stored: the daily rollups hold only what
-each system's readings say, and health is worked out from that day's rows when the day is read (decided with the
-rollups, 2026-11-27), so adding up one installation's day never needs anyone else's readings. The cost moves to reading: a system's
-month or year reads every system's rollups for those days, to find each day's median. While the fleet is under ten reporting systems, every day falls back to B, so the early weeks of
-a deployment behave as B did.
+each system's readings say, and a system's health is worked out when the day is read, from its own row against the
+day's median.
+
+The median is what is kept: `fleet_days` holds each date's median, how many systems reported and ran, and how many
+needed a look, worked out by the rollup job from the dates its rollups mark (ADR 17, one level up), so a late reading
+for any system moves its date's median within about a minute. Computing it on every read made a system's month and
+year read every system's rollups for those days: they missed their 50 ms target on 29 November (`measurements.md`
+§9). Two consequences: between a rollup and the job's second step, a new date has no `fleet_days` row, so its systems
+are judged alone, and a date already worked out keeps its previous median, each for up to about a minute; and the
+median depends on the peak-sun-hours table and the 0.80 ratio (BR-P1), so a change to either comes with a migration
+that marks every date for the job. While the fleet is under ten reporting systems, every day falls back to B, so the
+early weeks of a deployment behave as B did.
 
 ## Alternative that could also work
 **D** answers the "Excellent on a dark day" objection, at the cost of another number to explain and tune; it can be
