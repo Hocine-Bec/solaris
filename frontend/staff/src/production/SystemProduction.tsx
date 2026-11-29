@@ -220,7 +220,7 @@ function MonthChart({ m, onDay }: { m: MonthProduction; onDay: string }) {
         <div className="p-run-head">
           <p className="label">Running total</p>
           <p className="p-run-sum">
-            <b>{kwh(end.actual)}</b> of {kwh(end.expected)} kWh · <span className={gap < 0 ? 'behind' : 'ahead'}>{gap < 0 ? '−' : '+'}{kwh(Math.abs(gap))} kWh</span> {gap < 0 ? 'behind' : 'ahead'}
+            <b>{kwh(end.actual)}</b> of {kwh(end.expected)} kWh · <span className={gap < 0 ? 'behind' : 'ahead'}>{kwh(Math.abs(gap))} kWh {gap < 0 ? 'behind' : 'ahead'}</span>
           </p>
         </div>
         <svg viewBox={`0 0 ${W} ${RH}`} role="img" aria-label={`Running total: ${kwh(end.actual)} of ${kwh(end.expected)} kWh`}>

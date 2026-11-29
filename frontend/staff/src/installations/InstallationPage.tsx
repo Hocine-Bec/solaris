@@ -174,7 +174,7 @@ function InstallationView({ tagged }: { tagged: Tagged<Installation> }) {
         <p className="sub-line">
           <span>{cityLine(i.address)}</span><span aria-hidden="true">·</span>
           <Link to={`/customers/${i.customer.id}`}>{i.customer.name}</Link><CustomerChip status={i.customer.status} />
-          <span aria-hidden="true">·</span><Link to={`/leads/${i.leadId}`}>the request</Link>
+          <span aria-hidden="true">·</span><Link to={`/leads/${i.leadId}`}>Quote request</Link>
         </p>
       </div>
 
