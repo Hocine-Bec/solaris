@@ -35,23 +35,28 @@ exists in the code.
 
 ```
 solaris/
-├── .github/workflows/ci.yml   CI: builds and tests the API and both frontends on every pull request
+├── .github/workflows/ci.yml   CI: builds and tests the API and both frontends, and builds the API's image, on every pull request
 ├── global.json                .NET SDK version and test runner
 ├── backend/
 │   ├── Solaris.slnx
 │   ├── Directory.Build.props  shared build settings (target framework, nullable)
 │   ├── Directory.Packages.props  every NuGet package version, in one place
+│   ├── Dockerfile             the API's image, built from the repository root (see operations.md)
 │   ├── src/
 │   │   ├── Domain/            entities, enums, business rules (state machines, health, expected production)
 │   │   ├── Application/       services (use cases), DTOs, validators, mappings, repository and service interfaces
 │   │   ├── Infrastructure/    EF Core (AppDbContext, configurations, migrations), repositories, email, background jobs
 │   │   └── WebAPI/            controllers, authentication, error handling, startup wiring
 │   ├── tests/                 unit and integration tests (see testing.md)
-│   └── tools/Solaris.DataGen/ dataset generator for the measurements (planned; see measurements.md)
+│   └── tools/
+│       ├── Solaris.DataGen/   dataset generator for the measurements (see measurements.md)
+│       ├── Solaris.Demo/      the deployed site's demo data, and its image (see operations.md)
+│       └── Solaris.Simulation/ the shape of simulated production, shared by the two
 ├── frontend/
 │   ├── brand/                 the tokens, the core components' CSS, the fonts, the logo and the line drawings, shared by the frontends
 │   ├── marketing/             the marketing site and the quote form
-│   └── staff/                 the staff app
+│   └── staff/                 the staff app, served under /crm/
+├── deploy/                    the deployed site: Caddy, the API and PostgreSQL under compose (see operations.md)
 └── perf/                      load and fault scripts for P1 and P2, and their raw results (see measurements.md)
 ```
 
@@ -404,26 +409,30 @@ never means rewriting a thousand other rows.
 - In Development, `POST /api/dev/rollups` runs the job to completion and answers how long it took, for P4b.
 
 ### Dashboards
-Three endpoints, Admin only:
+Four endpoints, Admin only:
 
 | View | Request | Answers |
 |---|---|---|
-| Fleet (FR-P2) | `GET /api/production/fleet` | The last local day that has finished in **every** zone the fleet stands in, so none is still running out west; how many Active systems are at each health, the day's fleet ratio, and the 20 doing worst, lowest ratio first (Offline before them all). A system switched on since that day isn't counted: it wasn't there to produce anything |
-| Month (FR-P3) | `GET /api/production/installations/{id}/years/{year}/months/{month}` | Each local day of the month with what it made and what it should have, and the month's totals. Days before the switch-on, or after a deactivation, aren't days of production and aren't listed |
-| Year (FR-P4) | `GET /api/production/installations/{id}/years/{year}` | The twelve months, each with its totals, and the year's |
+| Fleet (FR-P2) | `GET /api/production/fleet` | The last local day that has finished in **every** zone where a system is Active, so none is still running out west; what the fleet made and should have made (Offline systems counted in the second), how many systems are at each health, the same per state, the day's fleet ratio, and up to 20 that weren't Excellent, lowest ratio first (Offline before them all) |
+| Trend (FR-P5) | `GET /api/production/fleet/days?from=&to=` | Each day of the range, both ends included and at most 92 days, up to the fleet's day: the systems running and reporting, the fleet ratio and how many weren't Excellent. A range missing an end, backwards or longer → `400` |
+| Month (FR-P3) | `GET /api/production/installations/{id}/years/{year}/months/{month}` | Each local day of the month that has ended where the system stands, with what it made, what it should have, whether it reported, and its health; and the month's totals of those days. Days before the switch-on, or after a deactivation, aren't days of production and aren't listed |
+| Year (FR-P4) | `GET /api/production/installations/{id}/years/{year}` | The twelve months, each with its totals, the year's, and its days as in the month |
 
-Health (BR-P2) is only in the fleet view: it needs the day's fleet median, and the month and year views are about
-what a system made against what it should have. A month or a year outside 2000–2100, or a month outside 1–12, is
-`400`; an installation that doesn't exist is `404`.
+Every view judges a day the same way: the systems that were running that day (Active, or deactivated since, for the
+days before), each against the median of that day's ratios (BR-P2, [ADR 15](adr/0015-health-against-the-fleet.md)).
+So a system's month says what the fleet's page said about the same day, and a system switched off last week still
+counts for the days it ran. A month or a year outside 2000–2100, or a month outside 1–12, is `400`; an installation
+that doesn't exist is `404`.
 
 They read the daily rollups. The first version added up the raw readings on every request — the fleet's day over
 every Active installation, one `GROUP BY` per time zone — which is the before P4b measured (`measurements.md` §9):
 
 | View | Query |
 |---|---|
-| Fleet (FR-P2) | That day's rows for every installation, through the index on the day; the median, the health and the 20 worst worked out from them |
-| Month (FR-P3) | One installation's rows for one month, by the key |
-| Year (FR-P4) | One installation's rows for one year, by the key, summed by month |
+| Fleet (FR-P2) | That day's rows for every installation, through the index on the day; the median, the health, the states and the 20 worst worked out from them |
+| Trend (FR-P5) | The range's rows for every installation, through the index on the day: one query, judged day by day in memory |
+| Month (FR-P3) | The month's rows for every installation, through the index on the day: the system's days need each day's median |
+| Year (FR-P4) | The year's rows for every installation, the same way, summed by month |
 
 ---
 
@@ -465,7 +474,8 @@ Staff sign-in, sessions and the roles' checks are built; the parts marked *(plan
   are no default credentials in the code.
 - **Closed by default** ([ADR 9](adr/0009-closed-by-default.md)): the fallback authorization policy requires a
   signed-in account, so a new endpoint is protected unless it is marked `[AllowAnonymous]`. Open on purpose: the quote
-  form (`POST /api/leads`), sign-in and sign-out, and the health checks when they come *(planned)*; in Development
+  form (`POST /api/leads`), sign-in and sign-out, and the health checks (`GET /health/live`, `GET /health/ready`,
+  [operations](operations.md#health-and-logging)); in Development
   only, the API reference (`/scalar`, `/openapi/v1.json`), the measurement harness's email fault switch, and the
   Hangfire dashboard. Signed
   out, an address that doesn't exist answers `401`, like one that does.
@@ -496,8 +506,8 @@ Staff sign-in, sessions and the roles' checks are built; the parts marked *(plan
 - **The client's address behind a proxy:** the forwarded-headers middleware believes `X-Forwarded-For` (the last
   address, the one the proxy added) and `X-Forwarded-Proto` only from the networks in `ForwardedHeaders__KnownNetworks`.
   None are listed by default, and then the middleware isn't added at all (with empty lists it would believe every
-  sender), so a client can't claim another address to get past the limits. The deployment lists its proxy once its
-  addresses are confirmed (Railway's edge documents `X-Real-IP` and publishes no address range).
+  sender), so a client can't claim another address to get past the limits. The deployed site lists one address, its
+  Caddy's ([operations](operations.md#deployment)).
 - **Hangfire dashboard:** mapped in Development only, at `/hangfire`, as an endpoint (so the guard test sees it),
   open to anyone there like the API reference, and answering requests from the same machine only (Hangfire's own
   check). Elsewhere the address doesn't exist.
@@ -533,5 +543,7 @@ Architecture decisions are recorded as ADRs, one file each, in [`adr/`](adr/):
 | [16](adr/0016-set-based-ingestion.md) | Readings written set-based: one statement per batch |
 | [17](adr/0017-incremental-daily-rollups.md) | Production added up per day, incrementally, from the days that changed |
 | [18](adr/0018-local-time-per-installation.md) | Days counted in each installation's own time zone |
+| [19](adr/0019-one-origin-on-one-machine.md) | The staff app and the API on one origin, on one machine |
+| [20](adr/0020-staff-app-forms-and-charts.md) | The staff app's forms with React Hook Form and Zod; its charts drawn by hand |
 
 Decisions for parts not built yet are added as ADRs when those parts are built.
