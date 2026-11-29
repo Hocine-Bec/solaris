@@ -1,0 +1,11 @@
+# The image is built from the repository root (backend/Dockerfile). Only the backend's sources and the SDK pin go in:
+# no settings file (.env holds the secrets), no build output, no frontends, no measurement results.
+**
+!global.json
+!backend/Directory.Build.props
+!backend/Directory.Packages.props
+!backend/src/**
+**/bin/
+**/obj/
+**/logs/
+**/*.user

@@ -1,5 +1,6 @@
-# Builds and tests the API and both frontends on every pull request, and on main after each merge: the same commands
-# as on a developer's machine (docs/testing.md). The actions are pinned to a commit, with the release in a comment.
+# Builds and tests the API and both frontends, and builds the Docker images, on every pull request and on main
+# after each merge: the same commands as on a developer's machine (docs/testing.md). The actions are pinned to a
+# commit, with the release in a comment.
 name: CI
 
 on:
@@ -63,3 +64,13 @@ jobs:
       - run: npm test
       # Type-checks, then builds; the address suggestions' key is optional, so the site builds without it
       - run: npm run build
+
+  image:
+    name: Docker images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The API's image as backend/Dockerfile builds it, from the repository root, pushed nowhere: a Dockerfile that
+      # no longer builds fails the pull request. No layer cache: the base images come from Microsoft's registry each run
+      - run: docker build -f backend/Dockerfile -t solaris-api .
