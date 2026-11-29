@@ -100,10 +100,14 @@ public static class DependencyInjection
             var connectionString = provider.GetRequiredService<IOptions<ConnectionStringsOptions>>().Value.Default;
             return new PostgreSqlStorage(new NpgsqlConnectionFactory(connectionString, storageOptions), storageOptions);
         });
+        // Hangfire's log provider is process-wide. Its default writes through the host's ILoggerFactory, so with several
+        // hosts in one process (the integration tests) a host could pick up the factory of one already disposed, and fail
+        // to start. Serilog's process-wide logger never belongs to one host: in production, the same logs as before.
         services.AddHangfire((provider, config) =>
             config.SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
                 .UseSimpleAssemblyNameTypeSerializer()
                 .UseRecommendedSerializerSettings()
+                .UseSerilogLogProvider()
                 .UseStorage(provider.GetRequiredService<PostgreSqlStorage>()));
         services.RemoveAll<JobStorage>();
         services.AddSingleton<JobStorage>(provider => provider.GetRequiredService<PostgreSqlStorage>());
