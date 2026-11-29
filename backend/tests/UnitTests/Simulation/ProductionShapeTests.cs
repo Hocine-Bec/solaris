@@ -1,7 +1,7 @@
 using FluentAssertions;
-using Solaris.DataGen;
+using Solaris.Simulation;
 
-namespace UnitTests.DataGen;
+namespace UnitTests.Simulation;
 
 // The shape the generated data takes, so a measurement runs against something that looks like a fleet.
 public class ProductionShapeTests

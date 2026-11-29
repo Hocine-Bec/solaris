@@ -23,6 +23,8 @@ public class EndpointAccessTests(PostgresFixture database) : ApiTestBase(databas
     /// <summary>Who may call each endpoint, as "METHOD route" in the API's own route templates.</summary>
     private static readonly Dictionary<string, Access> Table = new()
     {
+        ["GET health/live"] = Access.Anyone,   // the platform's probes
+        ["GET health/ready"] = Access.Anyone,
         ["POST api/auth/login"] = Access.Anyone,
         ["POST api/auth/logout"] = Access.Anyone,
         ["GET api/auth/me"] = Access.Staff,
@@ -48,6 +50,7 @@ public class EndpointAccessTests(PostgresFixture database) : ApiTestBase(databas
         ["POST api/installations/{id:int}/device-key"] = Access.Admin,
         ["POST api/telemetry/readings"] = Access.Device,
         ["GET api/production/fleet"] = Access.Admin,
+        ["GET api/production/fleet/days"] = Access.Admin,
         ["GET api/production/installations/{id:int}/years/{year:int}"] = Access.Admin,
         ["GET api/production/installations/{id:int}/years/{year:int}/months/{month:int}"] = Access.Admin,
         ["GET api/my-work"] = Access.Technician,   // a technician's own work

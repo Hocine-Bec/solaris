@@ -68,8 +68,12 @@
   --focus: var(--color-sun-deep);
   --info: #2b5ea8;
   --positive: #0f6f35;
-  --warning: #a3470d;
-  --negative: #b3261e;
+  /* Warning and Critical in two shades on Limestone: the bright one (-mark) for fills, washes and outlines, a darker
+     one of the same hue for text and icons, which keeps 4.5:1 where the bright one can't (#f2792e is 2.49:1) */
+  --warning: #a6460a;
+  --warning-mark: #f2792e;
+  --negative: #c60000;
+  --negative-mark: #d80000;
   --on-negative: var(--color-limestone);
   --shadow-overlay: 0 1px 2px rgb(11 11 12 / .06), 0 24px 48px -20px rgb(11 11 12 / .32);
   --backdrop: rgb(11 11 12 / .4);
@@ -93,8 +97,11 @@
   --focus: var(--color-sun);
   --info: #8db4ff;
   --positive: #5fd39a;
-  --warning: #ff9b52;
-  --negative: #ff7b72;
+  /* On Night the bright ones pass as text too, so text and mark are the same */
+  --warning: #F48C06;
+  --warning-mark: #F48C06;
+  --negative: #ff3535;
+  --negative-mark: #ff3535;
   --on-negative: var(--color-night);
   --shadow-overlay: 0 0 0 1px rgb(242 242 240 / .06), 0 28px 56px -16px rgb(0 0 0 / .7);
   --backdrop: rgb(0 0 0 / .6);
@@ -117,5 +124,7 @@
   --color-info: var(--info);
   --color-positive: var(--positive);
   --color-warning: var(--warning);
+  --color-warning-mark: var(--warning-mark);
   --color-negative: var(--negative);
+  --color-negative-mark: var(--negative-mark);
 }

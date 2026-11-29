@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Infrastructure\Infrastructure.csproj" />
+    <ProjectReference Include="..\Solaris.Simulation\Solaris.Simulation.csproj" />
   </ItemGroup>
 
 </Project>

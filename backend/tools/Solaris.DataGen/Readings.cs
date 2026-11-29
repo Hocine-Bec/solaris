@@ -1,6 +1,7 @@
 using Domain.Common;
 using Npgsql;
 using NpgsqlTypes;
+using Solaris.Simulation;
 
 namespace Solaris.DataGen;
 

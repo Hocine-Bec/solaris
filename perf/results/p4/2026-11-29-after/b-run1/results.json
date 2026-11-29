@@ -1,0 +1,34 @@
+{
+  "part": "P4b",
+  "run": 1,
+  "design": "after",
+  "readings_in_database": 11414652,
+  "full_rollup": {
+    "batches": 68,
+    "days": 67862,
+    "seconds": 12.6493928
+  },
+  "views": {
+    "fleet": {
+      "requests": 601,
+      "p50_ms": 38.507809,
+      "p95_ms": 50.465857,
+      "p99_ms": 60.325145,
+      "errors": 0
+    },
+    "month": {
+      "requests": 601,
+      "p50_ms": 69.126065,
+      "p95_ms": 93.176407,
+      "p99_ms": 104.989381,
+      "errors": 0
+    },
+    "year": {
+      "requests": 601,
+      "p50_ms": 149.196873,
+      "p95_ms": 179.692519,
+      "p99_ms": 200.248151,
+      "errors": 0
+    }
+  }
+}

@@ -39,8 +39,12 @@ public interface IInstallationRepo : IGenericRepo<Installation>
     /// </summary>
     Task<(int Id, byte[] Hash)?> FindActiveDeviceKeyAsync(string prefix);
 
-    /// <summary>Every Active installation with its address and customer: the fleet the dashboard counts (FR-P2).</summary>
-    Task<IReadOnlyList<Installation>> GetActiveFleetAsync();
+    /// <summary>
+    /// Every installation that has been switched on, Active or Deactivated since, with its address and customer: the
+    /// fleet the production views judge a day against (FR-P2, BR-P2). Which of them were running on a given day is the
+    /// caller's to work out: a system switched off last week still counts for the days before.
+    /// </summary>
+    Task<IReadOnlyList<Installation>> GetFleetAsync();
 
     /// <summary>
     /// One installation with its address, which is all the production views need of it: its state decides how much

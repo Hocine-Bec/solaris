@@ -121,4 +121,41 @@ public class ProductionTests
 
         Production.FleetMedianRatio(ratios).Should().Be(0.60m);
     }
+
+    [Theory]
+    [InlineData(ProductionHealth.Excellent, false)]
+    [InlineData(ProductionHealth.Good, true)]
+    [InlineData(ProductionHealth.Warning, true)]
+    [InlineData(ProductionHealth.Critical, true)]
+    [InlineData(ProductionHealth.Offline, true)]
+    public void FR_P2_AnythingShortOfExcellent_NeedsALook(ProductionHealth health, bool needsALook)
+    {
+        Production.NeedsALook(health).Should().Be(needsALook);
+    }
+
+    [Fact]
+    public void BR_P2_AFleetDate_IsItsMiddle_ItsCounts_AndWhoNeededALook()
+    {
+        // Ten kept up with the table, one made a fifth of it, one said nothing
+        var running = Enumerable.Repeat(((decimal?)Expected, Expected), 10)
+            .Append((Expected * 0.2m, Expected))
+            .Append(((decimal?)null, Expected))
+            .ToList();
+
+        var date = Production.SummarizeFleetDay(running);
+
+        // The middle of the eleven that reported; the slow one Critical and the silent one Offline both need a look
+        date.Should().Be(new FleetDaySummary(1.00m, 11, 12, 2));
+    }
+
+    [Fact]
+    public void BR_P2_AFleetDate_WithTooFewReporting_HasNoMiddle_AndJudgesEachAlone()
+    {
+        var running = new List<(decimal?, decimal)> { (Expected, Expected), (Expected * 0.85m, Expected), (null, Expected) };
+
+        var date = Production.SummarizeFleetDay(running);
+
+        // Good, judged against the table alone, and Offline, need a look; the one that met the table doesn't
+        date.Should().Be(new FleetDaySummary(null, 2, 3, 2));
+    }
 }

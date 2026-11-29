@@ -9,7 +9,7 @@ using WebAPI.Security;
 namespace WebAPI.Controllers;
 
 /// <summary>
-/// What the switched-on systems produced (FR-P2, FR-P3, FR-P4), against what they should have (BR-P1, BR-P2). The
+/// What the switched-on systems produced (FR-P2 to FR-P5), against what they should have (BR-P1, BR-P2). The
 /// office's screens; a device never reads these.
 /// </summary>
 [Route("api/production")]
@@ -23,6 +23,23 @@ public class ProductionController(IProductionService service) : ApiControllerBas
     [HttpGet("fleet")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<ActionResult<FleetDayResponse>> GetFleetDay() => Ok(await service.GetFleetDayAsync());
+
+    /// <summary>
+    /// The fleet's days from <paramref name="from"/> to <paramref name="to"/>, both included (FR-P5): each day's middle
+    /// ratio and how many systems needed a look, up to the last day that has ended everywhere. At most 92 days.
+    /// </summary>
+    [HttpGet("fleet/days")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<FleetDaysResponse>> GetFleetDays([FromQuery] DateOnly? from, [FromQuery] DateOnly? to)
+    {
+        // Both required, in order, and a quarter at most: the trend is drawn from one read of the rollups
+        if (from is not { } first || to is not { } last || first > last
+            || last.DayNumber - first.DayNumber + 1 > ProductionErrors.LongestRangeDays
+            || first.Year < ProductionErrors.EarliestYear || last.Year > ProductionErrors.LatestYear)
+            return Problem(ProductionErrors.NotARange);
+        return Ok(await service.GetFleetDaysAsync(first, last));
+    }
 
     /// <summary>One installation's month, day by day (FR-P3), in its own local days.</summary>
     [HttpGet("installations/{id:int}/years/{year:int}/months/{month:int}")]

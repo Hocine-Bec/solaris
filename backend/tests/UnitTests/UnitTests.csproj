@@ -9,6 +9,8 @@
     <ProjectReference Include="..\..\src\Application\Application.csproj" />
     <ProjectReference Include="..\..\src\Domain\Domain.csproj" />
     <ProjectReference Include="..\..\tools\Solaris.DataGen\Solaris.DataGen.csproj" />
+    <ProjectReference Include="..\..\tools\Solaris.Simulation\Solaris.Simulation.csproj" />
+    <ProjectReference Include="..\..\tools\Solaris.Demo\Solaris.Demo.csproj" />
   </ItemGroup>
 
   <ItemGroup>

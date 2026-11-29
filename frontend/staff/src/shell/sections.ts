@@ -17,7 +17,7 @@ export const OFFICE: readonly Section[] = [
   { path: '/leads', label: 'Leads', title: 'Leads', icon: Inbox, holds: 'Every lead, newest first, filtered by status, a page at a time.' },
   { path: '/customers', label: 'Customers', title: 'Customers', icon: House, holds: 'Every customer, searched by name or email.' },
   { path: '/installations', label: 'Installations', title: 'Installations', icon: SolarPanel, holds: 'Every installation, filtered by stage.' },
-  { path: '/production', label: 'Production', title: 'Production', icon: ChartColumn, holds: 'For the last complete day: how many installations are at each health level, and the 20 doing worst.' },
+  { path: '/production', label: 'Production', title: 'Production', icon: ChartColumn, holds: 'The fleet\'s last day that has ended everywhere: what it made, its health, where its systems are, and the ones needing a look.' },
   { path: '/notifications', label: 'Notifications', title: 'Failed notifications', icon: Mail, holds: 'The emails that still failed after 24 hours of retries, each ready to retry.' },
   { path: '/users', label: 'Users', title: 'Users', icon: Users, holds: 'Every staff account, its role, and whether it is active.' },
 ];

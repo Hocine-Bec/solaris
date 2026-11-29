@@ -4,6 +4,7 @@ using Infrastructure;
 using Infrastructure.Data;
 using Infrastructure.Measurement;
 using Infrastructure.Outbox;
+using Infrastructure.Settings;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -99,8 +100,14 @@ app.Services.GetRequiredService<IStartupValidator>().Validate();
 app.UseClientAddress();
 
 // One log line per request, with its final status. It comes first, so it sees the status the client gets and an
-// exception reaches it already handled: the exception handler below logs it, once.
-app.UseSerilogRequestLogging();
+// exception reaches it already handled: the exception handler below logs it, once. A health request that succeeded
+// logs at Verbose, so a platform's probe doesn't fill the log; a failed one logs like any other request.
+app.UseSerilogRequestLogging(options => options.GetLevel = (context, _, exception) =>
+    exception is not null || context.Response.StatusCode >= StatusCodes.Status500InternalServerError
+        ? Serilog.Events.LogEventLevel.Error
+        : HealthEndpoints.IsHealthy(context)
+            ? Serilog.Events.LogEventLevel.Verbose
+            : Serilog.Events.LogEventLevel.Information);
 
 // A request its client abandoned ends as 499, logged as such, rather than as an exception reported as a 500.
 app.UseMiddleware<ClientClosedRequest>();
@@ -132,11 +139,13 @@ if (app.Environment.IsDevelopment())
     // The background jobs' dashboard (BR-S2): Development only, open there like the API reference, and answering only
     // requests from this machine (Hangfire's own check)
     app.MapHangfireDashboard().AllowAnonymous();
-    
-    // Auto-migrate database in development
+}
+
+// The pending migrations, when the settings ask for them: Development, and the deployed site's single instance
+if (app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value.MigrateOnStartup)
+{
     using var scope = app.Services.CreateScope();
-    var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    await context.Database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
 
 // The first Admin, from the Admin settings, when no active Admin exists; the API stops if there is neither (FR-U3).
@@ -165,5 +174,6 @@ app.UseAuthorization();
 app.UseRateLimits();
 
 app.MapControllers();
+app.MapHealthEndpoints();
 
 app.Run();

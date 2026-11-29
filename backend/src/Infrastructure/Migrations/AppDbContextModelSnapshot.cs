@@ -207,6 +207,50 @@ namespace Infrastructure.Migrations
                     b.ToTable("energy_readings", (string)null);
                 });
 
+            modelBuilder.Entity("Domain.Entities.FleetDay", b =>
+                {
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.Property<DateTime>("ComputedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("computed_at");
+
+                    b.Property<decimal?>("MedianRatio")
+                        .HasColumnType("numeric")
+                        .HasColumnName("median_ratio");
+
+                    b.Property<int>("NeedsALook")
+                        .HasColumnType("integer")
+                        .HasColumnName("needs_a_look");
+
+                    b.Property<int>("Reporting")
+                        .HasColumnType("integer")
+                        .HasColumnName("reporting");
+
+                    b.Property<int>("Running")
+                        .HasColumnType("integer")
+                        .HasColumnName("running");
+
+                    b.HasKey("Day")
+                        .HasName("pk_fleet_days");
+
+                    b.ToTable("fleet_days", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.FleetDirtyDay", b =>
+                {
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date")
+                        .HasColumnName("day");
+
+                    b.HasKey("Day")
+                        .HasName("pk_fleet_dirty_days");
+
+                    b.ToTable("fleet_dirty_days", (string)null);
+                });
+
             modelBuilder.Entity("Domain.Entities.Installation", b =>
                 {
                     b.Property<int>("Id")

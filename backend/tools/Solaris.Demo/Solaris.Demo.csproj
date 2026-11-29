@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The deployed site's demo data (docs/operations.md, Demo data): `seed` fills an empty database once, and
+       `simulate` keeps its systems sending readings. Not a measurement tool: Solaris.DataGen is. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Solaris.Demo</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Infrastructure\Infrastructure.csproj" />
+    <ProjectReference Include="..\Solaris.Simulation\Solaris.Simulation.csproj" />
+  </ItemGroup>
+
+</Project>

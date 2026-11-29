@@ -88,9 +88,10 @@ code, pre { font-family: var(--font-mono); }
 /* ===================== Notices ===================== */
 .tone-info { --tone: var(--info); }
 .tone-positive { --tone: var(--positive); }
-.tone-warning { --tone: var(--warning); }
-.tone-negative { --tone: var(--negative); }
-.notice { display: grid; grid-template-columns: auto 1fr; gap: .2rem .7rem; align-items: start; padding: .8rem .95rem; border-radius: var(--radius-md); background: color-mix(in srgb, var(--tone) 9%, var(--bg-raised)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 35%, transparent); font-size: .875rem; line-height: 1.5; }
+/* A tone's mark is its wash and outline; info and positive have one shade, so their mark is the tone itself */
+.tone-warning { --tone: var(--warning); --tone-mark: var(--warning-mark); }
+.tone-negative { --tone: var(--negative); --tone-mark: var(--negative-mark); }
+.notice { display: grid; grid-template-columns: auto 1fr; gap: .2rem .7rem; align-items: start; padding: .8rem .95rem; border-radius: var(--radius-md); background: color-mix(in srgb, var(--tone-mark, var(--tone)) 9%, var(--bg-raised)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone-mark, var(--tone)) 45%, transparent); font-size: .875rem; line-height: 1.5; }
 .notice > .ic { color: var(--tone); width: 1.15rem; height: 1.15rem; margin-top: .1rem; grid-column: 1; grid-row: 1; }
 .notice > :not(.ic) { grid-column: 2; }
 .notice-title { font-weight: 600; }

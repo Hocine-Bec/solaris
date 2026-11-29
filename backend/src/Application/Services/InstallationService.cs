@@ -24,6 +24,7 @@ public class InstallationService(
     IInstallationRepo installations,
     IUserRepo users,
     IOutboxRepo outbox,
+    IEnergyProductionRepo production,
     IUnitOfWork unitOfWork,
     TimeProvider time) : IInstallationService
 {
@@ -46,8 +47,13 @@ public class InstallationService(
     public async Task<Result<InstallationResponse>> MoveAsync(int id, uint version, MoveInstallationRequest request,
         int actingUserId)
     {
-        // Switching on makes its device key in the same save (BR-T2); the answer carries it, once
+        // Switching on makes its device key in the same save (BR-T2); the answer carries it, once. It also marks its first
+        // day for the rollup job, in the same transaction: the fleet now has one more system running that day, though
+        // it hasn't sent a reading yet (ADR 15).
         NewDeviceKey? key = null;
+        DateOnly? firstDay = null;
+        var switchingOn = Enum.Parse<InstallationStatus>(request.Status) == InstallationStatus.Active;
+        await using var transaction = switchingOn ? await unitOfWork.BeginTransactionAsync() : null;
         var result = await ChangeStatusAsync(id, version, (i, now) =>
         {
             var to = Enum.Parse<InstallationStatus>(request.Status);
@@ -58,9 +64,15 @@ public class InstallationService(
                 key = DeviceKeys.Create();
                 i.SetDeviceKey(key.Prefix, key.Hash, now);
                 outbox.Add(OutboxMessage.ForInstallation(i, OutboxMessageType.InstallationActivated, now));
+                firstDay = LocalDays.LocalDateOf(now, i.TimeZone);
             }
             return null;
         });
+        if (transaction is not null && result.IsSuccess && firstDay is { } day)
+        {
+            await production.MarkFleetDateAsync(day);
+            await transaction.CommitAsync();
+        }
         return WithKey(result, key);
     }
 

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Ban, Check, CircleCheck, ClipboardCheck, Copy, DraftingCompass, HardHat, KeyRound, Lock, Pencil, PowerOff, RefreshCw, ScanSearch, ShieldCheck, Stamp, TriangleAlert, UserPlus, X, Zap, type LucideIcon } from 'lucide-react';
 import type { Tagged } from '../api/client';
 import { CUSTOMERS_KEY } from '../api/customers';
@@ -20,6 +20,8 @@ import { formatDay, formatMoment } from '../lib/dates';
 import { idFrom } from '../lib/ids';
 import { cityLine } from '../leads/view';
 import { useCurrentUser } from '../session/session';
+import { SystemProduction } from '../production/SystemProduction';
+import { periodFrom } from '../production/view';
 import { opensFor } from '../shell/sections';
 import { ConflictNotice, NotAllowed, NotFound } from '../states/States';
 import { QueryView } from '../states/QueryView';
@@ -62,7 +64,15 @@ export function InstallationPage() {
 function InstallationView({ tagged }: { tagged: Tagged<Installation> }) {
   const i = tagged.data;
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Tab>('overview');
+  const [params, setParams] = useSearchParams();
+  // An address with a month or a year (?month=2026-11, from the fleet's page) opens on Production
+  const [tab, setTabState] = useState<Tab>(() => (periodFrom(params) ? 'production' : 'overview'));
+  /** Another tab drops Production's period from the address, so it isn't left saying a month the page doesn't show */
+  const setTab = (next: Tab) => {
+    setTabState(next);
+    if (next !== 'production' && (params.has('month') || params.has('year')))
+      setParams(prev => { const p = new URLSearchParams(prev); p.delete('month'); p.delete('year'); return p; }, { replace: true });
+  };
   const [open, setOpen] = useState<Open>(null);
   const [editing, setEditing] = useState<'design' | 'zone' | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -164,7 +174,7 @@ function InstallationView({ tagged }: { tagged: Tagged<Installation> }) {
         <p className="sub-line">
           <span>{cityLine(i.address)}</span><span aria-hidden="true">·</span>
           <Link to={`/customers/${i.customer.id}`}>{i.customer.name}</Link><CustomerChip status={i.customer.status} />
-          <span aria-hidden="true">·</span><Link to={`/leads/${i.leadId}`}>the request</Link>
+          <span aria-hidden="true">·</span><Link to={`/leads/${i.leadId}`}>Quote request</Link>
         </p>
       </div>
 
@@ -211,13 +221,7 @@ function InstallationView({ tagged }: { tagged: Tagged<Installation> }) {
             onRemove={id => void run(() => removeAssignment(current, id), 'Removed', 'tab-assignments')} />
         )}
         {tab === 'history' && <History installation={i} />}
-        {tab === 'production' && (
-          <div className="state-inline">
-            {i.status === 'Active' || i.status === 'Deactivated'
-              ? 'Each day of this system, actual against expected, and each month\'s totals: built with the production screens.'
-              : 'Once the system is switched on, its production appears here.'}
-          </div>
-        )}
+        {tab === 'production' && <SystemProduction installation={i} />}
       </div>
 
       {open === 'switchOn' && <SwitchOnDialog installation={i} send={() => moveInstallation(current, 'Active')} onClose={() => setOpen(null)} onDone={keyMade('Saved', false)} onRefused={onDialogRefused} />}

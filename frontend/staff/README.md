@@ -3,10 +3,10 @@
 The app [Solaris](../../README.md)'s staff work in: the office (Admin) runs leads, customers, installations,
 production, failed notifications and accounts; technicians see the installations they're assigned to.
 
-**Status:** signing in, the app's frame, the Leads, Customers and Installations screens, My work, the Users screens and Failed
-notifications are built: the session, the navigation by role, the account menu, the themes, the states every screen shares, the client
-that talks to the API, the leads and their conversion, the customers, the installations, a technician's own work, the staff accounts,
-and the failed emails. Production comes with its feature; until then its section shows what it will hold.
+**Status:** signing in, the app's frame, the Leads, Customers, Installations and Production screens, My work, the Users screens and
+Failed notifications are built: the session, the navigation by role, the account menu, the themes, the states every screen shares, the
+client that talks to the API, the leads and their conversion, the customers, the installations, the fleet's production and each
+system's, a technician's own work, the staff accounts, and the failed emails.
 
 ## Pages
 
@@ -17,7 +17,8 @@ and the failed emails. Production comes with its feature; until then its section
 | `/leads`, `/customers`, `/installations`, `/production`, `/notifications`, `/users` | The office's six sections, in the side bar; a technician who opens one sees Not allowed |
 | `/leads`, `/leads/:id` | The leads, and one lead with its moves (see Leads and customers below) |
 | `/customers`, `/customers/:id` | The customers, and one customer with their installations |
-| `/installations`, `/installations/:id` | The installations, and one installation (see Installations below) |
+| `/installations`, `/installations/:id` | The installations, and one installation (see Installations below); `?month=2026-11` or `?year=2026` opens its Production tab on that period |
+| `/production` | The fleet's day (see Production below) |
 | `/users`, `/users/:id` | The staff accounts, and one account (see Users below) |
 | `/notifications` | The emails that failed for good, and retrying them (see Failed notifications below) |
 | `/my-work`, `/my-work/:id` | A technician's work, and one installation they're assigned to (see My work below); an Admin who opens it sees Not allowed |
@@ -91,7 +92,7 @@ The Admin's screens for the projects (FR-I1–I7), from the approved Installatio
     offered at the part's stage; a part not completed can be removed.
   - **History:** every change, newest first: the status changes (who, when, a cancellation's reason), and the
     assignments made and completed.
-  - **Production:** says it comes with the production screens.
+  - **Production:** the system's month and year (see Production below); before switch-on, "Not switched on yet".
 - **Cancel** (before Active, with a reason, which the history keeps) and **Deactivate** (once Active) ask first.
 - **The device key, once** (BR-T2): switching on or replacing the key shows the whole key in a panel above the cards,
   with Copy (where the browser refuses, the key is selected for copying by hand) and Done; focus goes to it. It is
@@ -152,6 +153,30 @@ The Admin's screen for the emails the outbox couldn't send in 24 hours of tries 
 - **Its layout** measures the space the frame leaves it (a container query): under 960 px the lines wrap, so Retry
   stays in view down to the phone layout.
 
+## Production
+
+The Admin's screens for what the systems produced (FR-P2 to FR-P5), from the approved design. Charts are hand-drawn
+SVG in the brand's tokens, with no chart library; energy is the sun's yellow, health its status colours. How a day
+went is always the API's `health`, judged against the fleet that day (ADR 15): the app draws it, never decides it.
+
+- **The fleet's day** (`/production`): the last day that has ended everywhere, and how many systems reported. A Night
+  band, in both themes: what the fleet made against what it should have; the fleet's pace on a dial, against its
+  30-day average; and the last 30 days, the pace as a line and how many systems needed a look as small bars, its
+  lowest day noted ("the weather" when the count held). Then the health ring and its legend, a map of the states
+  as tiles in each state's worst health (a list of states on a phone), and **Needs a look**: up to 20 systems that
+  weren't Excellent, worst first, each with what it made against what it should on a strip that marks the fleet's
+  pace; five at first, then Show all. A health or a state narrows the list (one at a time); a row opens that
+  system's month. No systems running yet: "No production yet". Fewer than 10 reporting: no pace.
+- **A system** (the installation's Production tab): Month or Year, with arrows from the switch-on month to the
+  current one, kept in the address. The month: made, should have made, the share, and the best day (or the days
+  with no readings); each day's target as an outlined column with its cap, what it made inside it, the shortfall
+  hatched, the column's shade from its health (Excellent or Good full, Warning paler, Critical amber, no readings a
+  dashed outline); a run of five or more Critical days reaching the last day is marked ("Critical since 21 Oct");
+  and the running total, ahead or behind. The year: every day as a calendar, shaded by health, and each month
+  against its target (a month has no health of its own, so its bar isn't judged). Each chart has **Show as a
+  table**. Only days that have ended where the system stands are shown.
+- **Tooltips** repeat what the words and tables already say, so nothing depends on hovering.
+
 ## The frame
 
 - **A side bar** with the account's sections (the office's six, or My work for a technician); below 768 px, a top bar
@@ -203,7 +228,7 @@ sign-in page.
 From the approved staff app design. The tokens, the core components, the app's components (text scale, segmented
 choice, menu, status chips, tables and their pager, key-value lists, dialogs, states) and the fonts come from
 [`../brand/`](../brand/README.md); the frame's layout is in `src/styles/shell.css`, the Users screens' in
-`src/styles/users.css`. Icons are Lucide, at a 1.5 line (2 in the small status chips).
+`src/styles/users.css`, Production's in `src/styles/production.css`. Icons are Lucide, at a 1.5 line (2 in the small status chips).
 
 ## Running locally
 
@@ -211,12 +236,12 @@ Prerequisites: Node.js 22.13+, 24 or 26+, and the Solaris API running
 ([running locally](../../docs/operations.md#running-locally)) on `http://localhost:5228`, with the first Admin's
 settings (`Admin__Name`, `Admin__Email`, `Admin__Password`) to sign in with.
 
-Open the app at `http://localhost:5174`. The session cookie is `Secure`, which browsers accept over plain HTTP only
-from the local machine, so a phone on the network can't keep a session until the app is served over HTTPS.
+Open the app at `http://localhost:5174/crm/` (the path it is deployed under). The session cookie is `Secure`, which
+browsers accept over plain HTTP only from the local machine, so a phone on the network can't keep a session until the app is served over HTTPS.
 
 ```sh
 npm install
-npm run dev        # http://localhost:5174
+npm run dev        # http://localhost:5174/crm/
 ```
 
 ## Configuration

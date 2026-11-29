@@ -8,6 +8,7 @@ using Hangfire.PostgreSql;
 using Hangfire.PostgreSql.Factories;
 using Infrastructure.Auth;
 using Infrastructure.Data;
+using Infrastructure.Health;
 using Infrastructure.Measurement;
 using Infrastructure.Outbox;
 using Infrastructure.Repositories;
@@ -41,6 +42,9 @@ public static class DependencyInjection
         services.AddOptions<ConnectionStringsOptions>()
             .Bind(configuration.GetSection(ConnectionStringsOptions.SectionName))
             .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddOptions<DatabaseOptions>()
+            .Bind(configuration.GetSection(DatabaseOptions.SectionName))
             .ValidateOnStart();
         services.AddOptions<JwtOptions>()
             .Bind(configuration.GetSection(JwtOptions.SectionName))
@@ -96,10 +100,14 @@ public static class DependencyInjection
             var connectionString = provider.GetRequiredService<IOptions<ConnectionStringsOptions>>().Value.Default;
             return new PostgreSqlStorage(new NpgsqlConnectionFactory(connectionString, storageOptions), storageOptions);
         });
+        // Hangfire's log provider is process-wide. Its default writes through the host's ILoggerFactory, so with several
+        // hosts in one process (the integration tests) a host could pick up the factory of one already disposed, and fail
+        // to start. Serilog's process-wide logger never belongs to one host: in production, the same logs as before.
         services.AddHangfire((provider, config) =>
             config.SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
                 .UseSimpleAssemblyNameTypeSerializer()
                 .UseRecommendedSerializerSettings()
+                .UseSerilogLogProvider()
                 .UseStorage(provider.GetRequiredService<PostgreSqlStorage>()));
         services.RemoveAll<JobStorage>();
         services.AddSingleton<JobStorage>(provider => provider.GetRequiredService<PostgreSqlStorage>());
@@ -194,6 +202,11 @@ public static class DependencyInjection
         services.AddScoped<IEnergyReadingRepo, EnergyReadingRepo>();
         services.AddScoped<IEnergyProductionRepo, EnergyProductionRepo>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+
+        // Readiness: the database answers (docs/operations.md, Health and logging). The check keeps its own time limits:
+        // a timeout here would only cancel it, and the service would still wait for it to finish.
+        services.AddHealthChecks().AddCheck<DatabaseHealthCheck>(DatabaseHealthCheck.Name,
+            tags: [DatabaseHealthCheck.ReadinessTag]);
         
         // Email: the provider's sender (Email:Provider), which the measurement harness wraps in Development
         services.AddSingleton<IGmailAuthService, GmailAuthService>();

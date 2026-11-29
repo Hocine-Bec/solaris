@@ -4,7 +4,8 @@ The four problems Solaris measures. For each one, the naive version is built fir
 fixed, and measured again with the same script on the same machine. No number goes into the README until its
 before and after are recorded here, with the method that produced them.
 
-**Status:** no measurement has been run yet. The method below is fixed before any result exists.
+**Status:** P1 to P4 are measured, before and after; their results are below, each with its method. P4b's month and
+year views were measured again after they began judging each day against the fleet (§9).
 
 | # | Problem | Before | After | Target ([non-functional requirements](non-functional-requirements.md)) |
 |---|---|---|---|---|
@@ -124,7 +125,8 @@ only, and measurement runs use the Development environment with a Release build.
 
 ## 5. Dataset generator
 
-`backend/tools/Solaris.DataGen` is a console app that creates Active installations (4–12 kW), spread across states
+`backend/tools/Solaris.DataGen` (with the production's shape in `backend/tools/Solaris.Simulation`, shared with the
+demo data) is a console app that creates Active installations (4–12 kW), spread across states
 and time zones, and writes their readings with `COPY` (`NpgsqlBinaryImporter`):
 
 ```
@@ -541,6 +543,7 @@ produce in a slot (BR-T1), so nothing is rejected for its size.
 |---|---|---|---|---|---|---|
 | Before | 192,000 | 19.97 s | 9,640 | 663 ms | 502 | 0 |
 | After | 192,000 | 5.04 s | 38,127 | 43 ms | 0 | 0 |
+| After, with each date's fleet kept by the rollup job (2026-11-29) | 192,000 | 5.03 s | 38,145 | 40 ms | 0 | 0 |
 
 **Before, as measured** (2026-11-24, tag `p4-before`, no uncommitted change; mains power, balanced profile, no
 browser, the dev database's container running idle; 2,499–3,200 MHz during the load). 3 runs; the median by
@@ -566,6 +569,15 @@ second is reported (run 2). Raw results in `perf/results/p4/2026-11-27-after/a-r
   when it was read. The three runs' rates agree to within 0.2%, so none was redone.
 - A first set of after runs, the same day, stopped at the duplicate count: the run script still named the before's
   column, renamed in the fixes. Their databases went with them, so they had no count; these are the reruns.
+
+**After, measured again with each date's fleet kept by the rollup job** (2026-11-29, `feat/deployable-demo` at
+`346ab83`, `p4-before-22-g346ab83`, no uncommitted change; mains power, balanced profile, no browser, the dev
+database's container running idle; 399–500 MHz). The ingestion is unchanged; the rollup job, which runs beside it,
+now also works out each date's fleet (§9, P4b). 3 runs; the median by readings a second is reported (run 2). Raw
+results in `perf/results/p4/2026-11-29-after-fleet-days/a-run1` … `a-run3`.
+- Readings a second: 38,181, 38,145 and 38,088 (27 November: 38,113–38,190); batch p95 40.4, 40.5 and 49.0 ms,
+  p99 218.6, 225.7 and 236.1 ms. **Duplicates in the database: 0**, and every one of the 38,400 retried readings
+  answered as a duplicate, in every run. No errors and nothing rejected.
 
 ### P4b — Dashboards at 11.4 million readings
 
@@ -600,6 +612,12 @@ since each zone's day covers its own hours (BR-P4).
 | Month (FR-P3) | after | 13.2 ms | 16.9 ms | 18.1 ms | 0 | `b-run1/plan-month.txt` |
 | Year (FR-P4) | before | 39.8 ms | 58.2 ms | 66.8 ms | 0 | `b-run3/plan-year.txt` |
 | Year (FR-P4) | after | 14.5 ms | 20.0 ms | 26.1 ms | 0 | `b-run1/plan-year.txt` |
+| Fleet (FR-P2) | after, each day judged against the fleet | 38.4 ms | 52.5 ms | 58.1 ms | 0 | `2026-11-29-after/b-run2/plan-fleet.txt` |
+| Month (FR-P3) | after, each day judged against the fleet | 70.0 ms | 93.3 ms | 105.6 ms | 0 | `2026-11-29-after/b-run2/plan-month.txt` |
+| Year (FR-P4) | after, each day judged against the fleet | 148.1 ms | 177.6 ms | 196.6 ms | 0 | `2026-11-29-after/b-run2/plan-year.txt` |
+| Fleet (FR-P2) | after, each date's median kept by the rollup job | 41.3 ms | 57.0 ms | 62.3 ms | 0 | `2026-11-29-after-fleet-days/b-run1/plan-fleet.txt` |
+| Month (FR-P3) | after, each date's median kept by the rollup job | 16.8 ms | 19.6 ms | 27.8 ms | 0 | `2026-11-29-after-fleet-days/b-run1/plan-month.txt` |
+| Year (FR-P4) | after, each date's median kept by the rollup job | 18.8 ms | 25.1 ms | 29.5 ms | 0 | `2026-11-29-after-fleet-days/b-run1/plan-year.txt` |
 
 **Before, as measured** (2026-11-27; the API exactly as tagged `p4-before` — `git diff p4-before -- backend/src` is
 empty — with the generator's copy timeout fixed since, which the API under test doesn't use; the same conditions as
@@ -638,3 +656,47 @@ view's p50 is reported (run 1). Raw results in `perf/results/p4/2026-11-27-after
   redone.
 - No errors in any view, in any run.
 
+**After, measured again** (2026-11-29, `feat/deployable-demo` at `b3bb643`, `p4-before-19-gb3bb643`, no uncommitted
+change; mains power, balanced profile, no browser, the dev database's container running idle; 399–1,047 MHz during
+the load). Since the runs above, every view judges a system's days against that day's fleet (ADR 15): the month and
+the year read the fleet's installations, then **every** installation's rollups for the period, where they read one
+installation's by the key before; the fleet's day reads its installations and its one day as before. The script saves
+a fourth plan, `plan-installations.txt`, for the read every view now makes. 3 runs; the median by the fleet view's p50
+is reported (run 2). Raw results in `perf/results/p4/2026-11-29-after/b-run1` … `b-run3`.
+- The fleet view: p50 38.5, 38.4 and 38.1 ms; p95 50.5, 52.5 and 52.8 ms, under its 100 ms target as before, and the
+  full 10 requests a second (600–601 a minute).
+- **The month and the year miss their target** (p95 < 50 ms): the month p50 69.1, 70.0 and 70.2 ms, p95 93.2, 93.3
+  and 94.7 ms; the year p50 149.2, 148.1 and 142.5 ms, p95 179.7, 177.6 and 171.5 ms. Before this change they were
+  13.2 and 14.5 ms p50.
+- **The time is in the app, not the database.** In the database a month reads 27,738 rows in 5.9–7.9 ms (`plan-month`),
+  a year all 118,863 in 10.5–22.0 ms (a sequential scan: the dataset holds 120 days, all of them in the year), and the
+  installations' read takes 2.4–5.3 ms. The rest is moving those rows into the API and judging each day for every
+  system in memory, to find each day's median.
+- The full rollup: run 3 reported 118,863 days in 21.7 s, as before. Runs 1 and 2 reported 67,862 and 111,863 days
+  in 12.6 and 20.6 s: the scheduled `RollupJob` (every minute) took the other batches while the script's call ran, so
+  those two figures are only part of the work; every day was added up before the load began.
+- No errors in any view, in any run.
+
+**After, with each date's median kept by the rollup job** (2026-11-29, `feat/deployable-demo` at `346ab83`,
+`p4-before-22-g346ab83`, no uncommitted change; mains power, balanced profile, no browser, the dev database's
+container running idle; 399–933 MHz). The rollup job now keeps each date's median, reporting, running and
+needs-a-look counts in `fleet_days` (ADR 15, ADR 17); a system's month and year read their own rollups by the key and
+their dates' `fleet_days` rows, and judge each day against the stored median. The fleet's day reads its installations,
+its day's rollups and its `fleet_days` row. The script saves seven plans: those reads, and the `fleet_days` reads
+apart (`plan-fleet-day`, `plan-month-fleet`, `plan-year-fleet`). 3 runs; the median by the fleet view's p50 is reported
+(run 1). Raw results in `perf/results/p4/2026-11-29-after-fleet-days/b-run1` … `b-run3`.
+- **The month and the year are back under their 50 ms target:** the month p50 16.8, 16.8 and 17.3 ms, p95 19.6, 20.4
+  and 21.7 ms; the year p50 18.8, 18.8 and 19.1 ms, p95 25.1, 25.3 and 26.5 ms. On 27 November, before every day was
+  judged against the fleet, they were 13.2 and 14.5 ms p50; on 29 November, judged against a median worked out on
+  every read, 70.0 and 148.1 ms.
+- In the database the system's month reads its 27 rollups by the key in 0.24–0.31 ms and the month's 28 `fleet_days`
+  rows in 0.10–0.16 ms; its year 119 rollups in 0.38–0.77 ms and 120 `fleet_days` rows in 0.13–0.20 ms (installation
+  1 has no rollup for one of the dates).
+- The fleet view: p50 41.3, 41.2 and 42.6 ms; p95 57.0, 53.6 and 56.9 ms, under its 100 ms target, and the full 10
+  requests a second (601 a minute). It reads what it read before, plus its date's `fleet_days` row (0.07–0.11 ms).
+- **The full rollup**, now with the fleet's dates worked out after the days: run 1 reported all 118,863 days in
+  26.1 s (27 November: 21.8, 21.9 and 22.4 s, days only). Runs 2 and 3 reported 103,000 and 101,000 days in 22.4 and
+  21.9 s: as on the earlier runs, the scheduled `RollupJob` took the other batches, so those figures are part of the
+  work. The endpoint's figure doesn't count the fleet's dates, so how many of the 120 run 1 worked out itself isn't
+  recorded.
+- No errors in any view, in any run.

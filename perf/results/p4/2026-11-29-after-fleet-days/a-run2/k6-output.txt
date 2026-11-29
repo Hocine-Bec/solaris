@@ -1,0 +1,29 @@
+
+
+  █ TOTAL RESULTS 
+
+    CUSTOM
+    p4a_accepted...................: 192000  155186.275874/s
+    p4a_batch_ms...................: p(50)=19.16ms p(95)=40.46ms p(99)=225.73ms max=243.51ms count=2400
+    p4a_duplicates.................: 38400   31037.255175/s
+    p4a_ok.........................: 100.00% 2400 out of 2400
+    p4a_rejected...................: 0       0/s
+
+    HTTP
+    http_req_duration..............: p(50)=19.16ms p(95)=40.46ms p(99)=225.73ms max=243.51ms count=2400
+      { expected_response:true }...: p(50)=19.16ms p(95)=40.46ms p(99)=225.73ms max=243.51ms count=2400
+    http_req_failed................: 0.00%   0 out of 2400
+    http_reqs......................: 2400    1939.828448/s
+
+    EXECUTION
+    iteration_duration.............: p(50)=20.07ms p(95)=41.55ms p(99)=232.34ms max=244.68ms count=2400
+    iterations.....................: 2400    1939.828448/s
+    vus............................: 50      min=50           max=50
+    vus_max........................: 50      min=50           max=50
+
+    NETWORK
+    data_received..................: 487 kB  394 kB/s
+    data_sent......................: 14 MB   11 MB/s
+
+
+

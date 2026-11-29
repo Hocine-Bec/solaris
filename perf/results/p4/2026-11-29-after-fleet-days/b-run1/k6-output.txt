@@ -1,0 +1,27 @@
+
+
+  █ TOTAL RESULTS 
+
+    CUSTOM
+    p4b_fleet_ms...................: p(50)=41.3ms  p(95)=57.04ms p(99)=62.33ms max=70.39ms  count=601 
+    p4b_month_ms...................: p(50)=16.76ms p(95)=19.6ms  p(99)=27.76ms max=30.27ms  count=601 
+    p4b_year_ms....................: p(50)=18.82ms p(95)=25.06ms p(99)=29.49ms max=86ms     count=601 
+
+    HTTP
+    http_req_duration..............: p(50)=18.79ms p(95)=49.28ms p(99)=59.58ms max=106.87ms count=2706
+      { expected_response:true }...: p(50)=18.79ms p(95)=49.28ms p(99)=59.58ms max=106.87ms count=2706
+    http_req_failed................: 0.00%  0 out of 2706
+    http_reqs......................: 2706   10.017387/s
+
+    EXECUTION
+    iteration_duration.............: p(50)=19.54ms p(95)=49.98ms p(99)=60.38ms max=93.04ms  count=2705
+    iterations.....................: 2705   10.013686/s
+    vus............................: 0      min=0         max=0 
+    vus_max........................: 80     min=80        max=80
+
+    NETWORK
+    data_received..................: 28 MB  103 kB/s
+    data_sent......................: 1.1 MB 4.2 kB/s
+
+
+

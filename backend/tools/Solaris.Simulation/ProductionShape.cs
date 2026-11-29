@@ -1,6 +1,6 @@
 using Domain.Common;
 
-namespace Solaris.DataGen;
+namespace Solaris.Simulation;
 
 /// <summary>How well one system runs, which decides what share of its expected production it reaches.</summary>
 public enum SystemCondition
@@ -18,7 +18,8 @@ public enum SystemCondition
 /// <summary>
 /// The shape of a real day's production, for data that looks like a fleet rather than like a test fixture: a bell
 /// around the property's own local noon, wider in summer; a cloudy day cuts the whole day down; and a few systems
-/// are not well. The numbers are invented, not measured, and are only here to make the measurements realistic.
+/// are not well. The numbers are invented, not measured, and are only here to make generated data realistic: the
+/// measurements' (Solaris.DataGen) and the demo's (Solaris.Demo).
 /// </summary>
 public static class ProductionShape
 {

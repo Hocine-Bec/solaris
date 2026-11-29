@@ -1,0 +1,27 @@
+Sort  (cost=175.60..178.10 rows=1000 width=412) (actual time=1.864..1.894 rows=1000.00 loops=1)
+  Sort Key: i.id
+  Sort Method: quicksort  Memory: 446kB
+  Buffers: shared hit=66
+  ->  Hash Join  (cost=84.00..125.77 rows=1000 width=412) (actual time=0.734..1.212 rows=1000.00 loops=1)
+        Hash Cond: (i.customer_id = c.id)
+        Buffers: shared hit=63
+        ->  Hash Join  (cost=41.50..80.64 rows=1000 width=295) (actual time=0.328..0.640 rows=1000.00 loops=1)
+              Hash Cond: (i.address_id = a.id)
+              Buffers: shared hit=43
+              ->  Seq Scan on installations i  (cost=0.00..36.50 rows=1000 width=152) (actual time=0.004..0.166 rows=1000.00 loops=1)
+                    Filter: ((status)::text = ANY ('{Active,Deactivated}'::text[]))
+                    Buffers: shared hit=24
+              ->  Hash  (cost=29.00..29.00 rows=1000 width=143) (actual time=0.314..0.315 rows=1000.00 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 156kB
+                    Buffers: shared hit=19
+                    ->  Seq Scan on addresses a  (cost=0.00..29.00 rows=1000 width=143) (actual time=0.004..0.094 rows=1000.00 loops=1)
+                          Buffers: shared hit=19
+        ->  Hash  (cost=30.00..30.00 rows=1000 width=117) (actual time=0.397..0.397 rows=1000.00 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 164kB
+              Buffers: shared hit=20
+              ->  Seq Scan on customers c  (cost=0.00..30.00 rows=1000 width=117) (actual time=0.006..0.104 rows=1000.00 loops=1)
+                    Buffers: shared hit=20
+Planning:
+  Buffers: shared hit=483
+Planning Time: 0.801 ms
+Execution Time: 1.975 ms

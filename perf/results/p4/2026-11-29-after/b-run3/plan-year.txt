@@ -1,0 +1,7 @@
+Seq Scan on energy_production e  (cost=0.00..2548.94 rows=118863 width=16) (actual time=0.006..16.467 rows=118863.00 loops=1)
+  Filter: ((day >= '2026-07-30'::date) AND (day < '2026-11-29'::date))
+  Buffers: shared hit=766
+Planning:
+  Buffers: shared hit=128
+Planning Time: 0.396 ms
+Execution Time: 22.022 ms

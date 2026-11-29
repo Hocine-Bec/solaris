@@ -1,5 +1,7 @@
-# The local PostgreSQL 18 database. The API runs on the host and connects to it on localhost:5433
-# (docs/operations.md, Running locally). Compose reads POSTGRES_PASSWORD from the .env file next to this one.
+# The local PostgreSQL 18 database, and the API in a container (docs/operations.md, Running locally). Compose reads
+# POSTGRES_PASSWORD from the .env file next to this one.
+#   docker compose up -d                  the database only: the API runs on the host, on localhost:5433
+#   docker compose --profile api up -d    the database and the API's image, on localhost:5229
 name: solaris
 
 services:
@@ -15,6 +17,31 @@ services:
     volumes:
       # The 18 image keeps its data under /var/lib/postgresql (in a version folder), so the volume goes there.
       - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "solaris"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  api:
+    profiles: [api]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: solaris-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # The same settings as the API on the host (.env), with the database reached by its compose name
+    env_file: .env
+    environment:
+      # Development, like the API on the host: it migrates at startup and records emails rather than sending them.
+      # The deployed site's stack is deploy/compose.yaml.
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=solaris;Username=postgres;Password=${POSTGRES_PASSWORD};Gss Encryption Mode=Disable"
+    ports:
+      # 5229, so it never collides with the API run on the host (5228)
+      - "127.0.0.1:5229:8080"
 
 volumes:
   postgres-data:

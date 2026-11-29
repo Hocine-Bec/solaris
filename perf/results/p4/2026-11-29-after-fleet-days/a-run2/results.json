@@ -1,0 +1,18 @@
+{
+  "part": "P4a",
+  "run": 2,
+  "design": "after",
+  "installations": 1000,
+  "days": 2,
+  "batches": 2400,
+  "accepted": 192000,
+  "duplicates_answered": 38400,
+  "rejected": 0,
+  "errors": 0,
+  "wall_seconds": 5.033458605,
+  "readings_per_second": 38144.74600213783,
+  "batch_p95_ms": 40.46979254999994,
+  "batch_p99_ms": 225.73480852999992,
+  "rows_in_database": 192000,
+  "duplicates_in_database": 0
+}
