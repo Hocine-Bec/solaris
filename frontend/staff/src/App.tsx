@@ -5,7 +5,6 @@ import { createQueryClient } from './api/queryClient';
 import { ErrorPage } from './pages/ErrorPage';
 import { LandingRedirect } from './pages/LandingRedirect';
 import { NotFoundPage } from './pages/NotFoundPage';
-import { SectionPage } from './pages/SectionPage';
 import { RequireSession } from './session/RequireSession';
 import { MY_WORK, OFFICE } from './shell/sections';
 import type { RouteHandle } from './shell/Shell';
@@ -25,8 +24,8 @@ import { UsersPage } from './users/UsersPage';
 
 const handle = (title: string): RouteHandle => ({ title });
 
-/** The screens built so far; the other sections show what they will hold. */
-const BUILT: Record<string, ReactNode> = {
+/** Each section's screen, by its path (shell/sections.ts) */
+const SCREENS: Record<string, ReactNode> = {
   '/leads': <LeadsPage />, '/customers': <CustomersPage />, '/installations': <InstallationsPage />,
   '/production': <FleetPage />, '/notifications': <NotificationsPage />, '/users': <UsersPage />, '/my-work': <MyWorkPage />,
 };
@@ -42,7 +41,7 @@ const routes: RouteObject[] = [
         errorElement: <ErrorPage />,   // a page failed: the frame stays
         children: [
           { index: true, element: <LandingRedirect /> },
-          ...[...OFFICE, MY_WORK].map(s => ({ path: s.path, element: BUILT[s.path] ?? <SectionPage section={s} />, handle: handle(s.title) })),
+          ...[...OFFICE, MY_WORK].map(s => ({ path: s.path, element: SCREENS[s.path], handle: handle(s.title) })),
           { path: '/leads/:id', element: <LeadPage />, handle: handle('Leads') },
           { path: '/customers/:id', element: <CustomerPage />, handle: handle('Customers') },
           { path: '/installations/:id', element: <InstallationPage />, handle: handle('Installations') },
