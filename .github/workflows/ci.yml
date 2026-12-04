@@ -76,3 +76,5 @@ jobs:
       - run: docker build -f backend/Dockerfile -t solaris-api .
       # The demo tool's image (the deployed site's demo data), from the same base images
       - run: docker build -f backend/tools/Solaris.Demo/Dockerfile -t solaris-demo .
+      # The one-container image Render runs: the API, the staff app's files and the simulator
+      - run: docker build -f deploy/render/Dockerfile -t solaris-render .
