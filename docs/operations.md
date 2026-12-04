@@ -26,7 +26,7 @@ variables directly, and secrets never go in `appsettings.json`.
 
 | Key | Where | Values / notes |
 |---|---|---|
-| `ConnectionStrings__Default` | `.env` | PostgreSQL connection string |
+| `ConnectionStrings__Default` | `.env` | PostgreSQL connection string, as `Key=Value` pairs (`Host=…;Port=…;Database=…;Username=…;Password=…`). A `postgres://` address, as hosted databases show it, stops the API at startup with a message that names the setting and doesn't print it |
 | `Jwt__Secret` | `.env` | The token signing key, at least 32 characters |
 | `Jwt__Issuer`, `Jwt__Audience` | `appsettings.json` | `solaris-api`, `solaris-staff` |
 | `Jwt__LifetimeHours` | `appsettings.json` (`8`) | How long a staff session lasts, 1 to 24 hours |

@@ -10,15 +10,15 @@ the outbox message's delivery schedule, 1 for the list of states, 12 for the pea
 the lead request's state code, coordinates and the fields the welcome email repeats, 13 for the lead and customer
 requests (a lead's status, its corrected contact details, the lists' filters), 12 for the password rule, 13 for the device key's format, 3 for the
 sign-in request, 18 for the account requests, and the architecture test's 2 cases, one each for `Domain` and
-`Application`; and, for the tools, 7 for the dataset generator's options, 7 for the shape of the production both tools simulate, 6 for the demo systems' readings and their weather by region, and 8 for the readings simulator's rounds, waiting for the API, where it starts, settings and devices file) and 591 integration tests: 525 on PostgreSQL 18 (52 for the repositories, 2 for the unit of work, 29
+`Application`; and, for the tools, 7 for the dataset generator's options, 7 for the shape of the production both tools simulate, 6 for the demo systems' readings and their weather by region, and 8 for the readings simulator's rounds, waiting for the API, where it starts, settings and devices file) and 601 integration tests: 533 on PostgreSQL 18 (52 for the repositories, 2 for the unit of work, 29
 for `LeadService`, 3 for `TelemetryService`, 1 for the schema's names, 4 for the SQL a migration runs on existing data, 16 for the rollup job (the fleet's dates included), 1 for Hangfire's storage belonging to its host, 9 for the demo data (what it makes, through the Domain's rules, and that it seeds only an empty database), 3 for the readiness check's database check (answering, refused, and a server that never answers), 21 for the email senders
 (Gmail's API through a stand-in) and the measurement harness, 17 for the outbox dispatcher (the switch-on email included), a retry and the cleanup job,
-and 366 through the API for the health checks, the staff app's files and the security headers, the readings simulator's rounds, migrating at startup, error responses, pagination, timestamps, the email fault toggle, a new lead's
+and 374 through the API for the health checks (GET and HEAD), the staff app's files and the security headers, the readings simulator's rounds, migrating at startup, error responses, pagination, timestamps, the email fault toggle, a new lead's
 notifications (the outbox, and the synchronous mode), the leads and customers, the installations and My work, the
 failed notifications and their retries, signing in (the session
 cookie, `/me`, signing out, requests from another site and the first Admin), the staff accounts, the rate limits and
 the client's address behind a proxy, CORS and the jobs' dashboard, and who may call what: every endpoint by caller,
-and the guard), and, needing no database, 32 for the settings' startup validation, 9 for a new lead's two emails, 3
+and the guard), and, needing no database, 34 for the settings' startup validation (a connection string that isn't one, without printing it), 9 for a new lead's two emails, 3
 for the switch-on email, 15 for the policies (the device's included) and 6 for a request its client abandons (ending as 499, not as an
 error). The marketing site has 68 unit tests of its own, and the staff app 180 (below). Everything else below is
 *(planned)*.

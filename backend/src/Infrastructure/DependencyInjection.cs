@@ -42,6 +42,9 @@ public static class DependencyInjection
         services.AddOptions<ConnectionStringsOptions>()
             .Bind(configuration.GetSection(ConnectionStringsOptions.SectionName))
             .ValidateDataAnnotations()
+            .Validate(options => ConnectionStringsOptions.IsWellFormed(options.Default),
+                "ConnectionStrings:Default isn't a PostgreSQL connection string: it takes Key=Value pairs " +
+                "(Host=...;Port=...;Database=...;Username=...;Password=...), not a postgres:// address.")
             .ValidateOnStart();
         services.AddOptions<DatabaseOptions>()
             .Bind(configuration.GetSection(DatabaseOptions.SectionName))

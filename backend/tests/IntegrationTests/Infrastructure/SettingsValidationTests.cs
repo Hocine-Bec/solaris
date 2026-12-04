@@ -151,6 +151,31 @@ public class SettingsValidationTests
         validate.Should().Throw<OptionsValidationException>().WithMessage($"*{member}*");
     }
 
+    [Fact]
+    public void Startup_ConnectionStringAsAnAddress_FailsNamingTheSetting_WithoutItsPassword()
+    {
+        // Arrange - a hosted database's address, as its console shows it: Npgsql reads only Key=Value pairs
+        var settings = CompleteSettings();
+        settings["ConnectionStrings:Default"] = "postgres://avnadmin:not-a-real-password@db.example.com:23090/defaultdb?sslmode=require";
+
+        // Act
+        var validate = ValidateStartup(settings, environment: "Production");
+
+        // Assert
+        var failure = validate.Should().Throw<OptionsValidationException>().Which.Message;
+        failure.Should().Contain("ConnectionStrings:Default").And.NotContain("not-a-real-password");
+    }
+
+    [Fact]
+    public void Startup_HostedConnectionString_WithItsCertificate_PassesValidation()
+    {
+        var settings = CompleteSettings();
+        settings["ConnectionStrings:Default"] = "Host=db.example.com;Port=23090;Database=defaultdb;Username=avnadmin;" +
+            "Password=unused;SSL Mode=VerifyFull;Root Certificate=/etc/secrets/ca.pem;Maximum Pool Size=10;Gss Encryption Mode=Disable";
+
+        ValidateStartup(settings).Should().NotThrow();
+    }
+
     private static Dictionary<string, string?> WithFirstAdmin(string? name = "Rosa Castillo",
         string? email = "rosa.castillo@example.com", string? password = "Solaris#2026")
     {
