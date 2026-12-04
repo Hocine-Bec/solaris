@@ -51,6 +51,38 @@ public class OutboxMessageTests
     }
 
     [Fact]
+    public void BR_N2_TheGapNow_IsTheScheduleStep_AfterEachFailure_NoneBeforeTheFirst()
+    {
+        // Arrange
+        var message = NewMessage();
+        var gaps = new List<TimeSpan?> { message.RetryDelay };
+
+        // Act - twelve failures, as soon as due
+        for (var i = 0; i < 12; i++)
+        {
+            message.RecordFailure("Down.", message.NextAttemptAt);
+            gaps.Add(message.RetryDelay);
+        }
+
+        // Assert - what the screen says ("every 5 min now"): the schedule's step, 8 h from the eleventh on
+        gaps[0].Should().BeNull();
+        gaps.Skip(1).Should().Equal(OutboxMessage.RetryDelays.Concat([TimeSpan.FromHours(8)]).Cast<TimeSpan?>());
+    }
+
+    [Fact]
+    public void HeldBack_OnlyWhilePushedPastItsSaving_WithoutATryOfItsOwn()
+    {
+        var waiting = NewMessage();
+        var heldBack = NewMessage();
+        heldBack.Postpone(Created.AddMinutes(1));
+        var triedSince = NewMessage();
+        triedSince.Postpone(Created.AddMinutes(1));
+        triedSince.RecordFailure("Down.", Created.AddMinutes(1));
+
+        (waiting.IsHeldBack, heldBack.IsHeldBack, triedSince.IsHeldBack).Should().Be((false, true, false));
+    }
+
+    [Fact]
     public void BR_N2_EveryAttemptFails_TheLastIsAtTheEndOfTheDay_ThenItIsFailed()
     {
         // Arrange - twelve failures as soon as due: the twelfth waits its full 8 h, to 23 h 48 min 40 s in

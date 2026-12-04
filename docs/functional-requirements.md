@@ -56,7 +56,7 @@ endpoints: routes and field names are defined by the API itself. Terms are defin
 ### Notifications
 - **FR-N1** — Every notification (FR-L6, FR-I7) is delivered at least once, even if the mail server is down for
   hours or the API crashes (BR-N1, BR-N2).
-- **FR-N2** — Admin can list the notifications that failed permanently and retry them.
+- **FR-N2** — Admin can list the notifications that failed permanently and retry them, and see those still being retried (or held back while the mail server can't be reached), with their last error, their next attempt and how often they are tried again.
 
 ### Users and security
 - **FR-U1** — Staff log in with an email and a password and receive a token.

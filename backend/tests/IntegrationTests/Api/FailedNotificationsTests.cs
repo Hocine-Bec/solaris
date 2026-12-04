@@ -120,6 +120,97 @@ public class FailedNotificationsTests(PostgresFixture database) : ApiTestBase(da
 
     #endregion
 
+    #region Still being tried
+
+    /// <summary>A lead's welcome email, saved <paramref name="savedAgo"/> ago, that failed <paramref name="failures"/> times since, the last <paramref name="lastAgo"/> ago.</summary>
+    private async Task<OutboxMessage> SeedTryingAsync(int n, int failures, TimeSpan savedAgo, TimeSpan lastAgo,
+        TimeSpan? heldBackFor = null)
+    {
+        var address = AddressFactory.CreateFakeAddress(street: $"{n} Trying Ave");
+        address.Id = 0;
+        var lead = LeadFactory.CreateFakeLeadWithAddress(address: address);
+        lead.Id = 0;
+        lead.AddressId = 0;
+        lead.Email = $"trying.{n}@example.com";
+        var message = OutboxMessage.ForLead(lead, OutboxMessageType.LeadWelcome, Now - savedAgo);
+        for (var i = 1; i <= failures; i++)
+            message.RecordFailure("Failed to refresh Gmail access token: invalid_grant", i == failures ? Now - lastAgo : message.NextAttemptAt);
+        if (heldBackFor is { } wait)
+            message.Postpone(message.NextAttemptAt + wait);
+        await SeedAsync(message);
+        return message;
+    }
+
+    [Fact]
+    public async Task RetryingList_OnlyPendingEmailsThatFailed_NewestTryFirst_WithTheNextTryAndTheGap()
+    {
+        // Arrange - two emails still being tried, and others that aren't listed: one not tried yet, one Failed, one Sent
+        var client = await CreateClientAsAsync(UserRole.Admin);
+        var older = await SeedTryingAsync(1, failures: 1, savedAgo: TimeSpan.FromHours(2), lastAgo: TimeSpan.FromMinutes(30));
+        var newer = await SeedTryingAsync(2, failures: 5, savedAgo: TimeSpan.FromHours(1), lastAgo: TimeSpan.FromMinutes(2));
+        await SeedLeadAsync(3, welcome: OutboxMessageStatus.Failed, alert: OutboxMessageStatus.Sent);
+        await SeedTryingAsync(4, failures: 0, savedAgo: TimeSpan.FromSeconds(1), lastAgo: TimeSpan.Zero);
+
+        // Act
+        var page = await client.GetFromJsonAsync<JsonElement>("/api/notifications/retrying", Ct);
+
+        // Assert
+        page.GetProperty("totalCount").GetInt32().Should().Be(2);
+        var items = page.GetProperty("items").EnumerateArray().ToList();
+        items.Select(i => i.GetProperty("id").GetGuid()).Should().Equal(newer.Id, older.Id);
+        var first = items[0];
+        first.GetProperty("type").GetString().Should().Be("LeadWelcome");
+        first.GetProperty("to").GetProperty("address").GetString().Should().Be("trying.2@example.com");
+        first.GetProperty("attempts").GetInt32().Should().Be(5);
+        first.GetProperty("lastAttemptAt").GetDateTime().Should().Be(Now - TimeSpan.FromMinutes(2));
+        first.GetProperty("nextAttemptAt").GetDateTime().Should().Be(newer.NextAttemptAt);
+        // The fifth failure's step of the schedule: 5 min (BR-N2)
+        first.GetProperty("retryEverySeconds").GetInt32().Should().Be((int)OutboxMessage.RetryDelays[4].TotalSeconds);
+        first.GetProperty("giveUpAt").GetDateTime().Should().Be(newer.GiveUpAt);
+        first.GetProperty("lastError").GetString().Should().Be("Failed to refresh Gmail access token: invalid_grant");
+        items[1].GetProperty("retryEverySeconds").GetInt32().Should().Be((int)OutboxMessage.RetryDelays[0].TotalSeconds);
+        items.Should().OnlyContain(i => !i.GetProperty("heldBack").GetBoolean());
+    }
+
+    [Fact]
+    public async Task RetryingList_AnEmailHeldBackBehindAnUnreachableMailServer_IsListed_WithoutATryOfItsOwn()
+    {
+        // Arrange - one email failed (the mail server unreachable); the one saved after it was held back, untried
+        var client = await CreateClientAsAsync(UserRole.Admin);
+        var failedOnce = await SeedTryingAsync(1, failures: 1, savedAgo: TimeSpan.FromMinutes(10), lastAgo: TimeSpan.FromMinutes(5));
+        var heldBack = await SeedTryingAsync(2, failures: 0, savedAgo: TimeSpan.FromMinutes(6), lastAgo: TimeSpan.Zero,
+            heldBackFor: TimeSpan.FromMinutes(6));
+
+        // Act
+        var page = await client.GetFromJsonAsync<JsonElement>("/api/notifications/retrying", Ct);
+
+        // Assert - listed by when it was saved (6 min ago), so after the try made since (5 min ago); no try, gap or
+        // error of its own
+        var items = page.GetProperty("items").EnumerateArray().ToList();
+        items.Select(i => i.GetProperty("id").GetGuid()).Should().Equal(failedOnce.Id, heldBack.Id);
+        var held = items[1];
+        held.GetProperty("heldBack").GetBoolean().Should().BeTrue();
+        held.GetProperty("attempts").GetInt32().Should().Be(0);
+        held.GetProperty("nextAttemptAt").GetDateTime().Should().Be(heldBack.NextAttemptAt);
+        foreach (var none in new[] { "lastAttemptAt", "retryEverySeconds", "lastError" })
+            held.GetProperty(none).ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task RetryingList_Paginated_LikeTheOthers()
+    {
+        var client = await CreateClientAsAsync(UserRole.Admin);
+        for (var n = 1; n <= 3; n++)
+            await SeedTryingAsync(n, failures: 2, savedAgo: TimeSpan.FromHours(1), lastAgo: TimeSpan.FromMinutes(n));
+
+        var page = await client.GetFromJsonAsync<JsonElement>("/api/notifications/retrying?page=2&pageSize=2", Ct);
+
+        page.GetProperty("totalCount").GetInt32().Should().Be(3);
+        page.GetProperty("items").GetArrayLength().Should().Be(1);
+    }
+
+    #endregion
+
     #region Retrying one
 
     [Fact]

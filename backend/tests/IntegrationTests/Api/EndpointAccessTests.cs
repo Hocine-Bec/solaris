@@ -59,6 +59,7 @@ public class EndpointAccessTests(PostgresFixture database) : ApiTestBase(databas
         ["GET api/my-work/{installationId:int}"] = Access.Technician,
         ["POST api/my-work/{installationId:int}/assignments/{assignmentId:int}/complete"] = Access.Technician,
         ["GET api/notifications/failed"] = Access.Admin,
+        ["GET api/notifications/retrying"] = Access.Admin,
         ["POST api/notifications/{id:guid}/retry"] = Access.Admin,
         ["POST api/notifications/failed/retry"] = Access.Admin,
         ["GET api/users"] = Access.Admin,

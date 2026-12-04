@@ -121,9 +121,22 @@ public class OutboxMessage
             return;
         }
 
-        var next = now + RetryDelays[Math.Min(Attempts, RetryDelays.Count) - 1];
+        var next = now + RetryDelay!.Value;
         NextAttemptAt = next < GiveUpAt ? next : GiveUpAt;
     }
+
+    /// <summary>
+    /// Waiting without a try of its own: held back (<see cref="Postpone"/>) behind a message that found the mail server
+    /// unreachable, so pushed past the moment it was saved, or retried. <c>OutboxRepo</c>'s list of the messages still
+    /// being tried filters on the same terms.
+    /// </summary>
+    public bool IsHeldBack => Status == OutboxMessageStatus.Pending && Attempts == 0 && NextAttemptAt > (RetriedAt ?? CreatedAt);
+
+    /// <summary>
+    /// How long it waits after a failed attempt now, by <see cref="RetryDelays"/>: longer after each failure, 8 h from
+    /// the eleventh. Null before its first failure.
+    /// </summary>
+    public TimeSpan? RetryDelay => Attempts == 0 ? null : RetryDelays[Math.Min(Attempts, RetryDelays.Count) - 1];
 
     /// <summary>Not tried, but not due before <paramref name="until"/>: it waits with a message that just failed.</summary>
     public void Postpone(DateTime until)

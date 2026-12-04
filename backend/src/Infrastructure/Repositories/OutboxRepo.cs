@@ -8,17 +8,28 @@ namespace Infrastructure.Repositories;
 
 public class OutboxRepo(AppDbContext context) : IOutboxRepo
 {
-    public async Task<(IReadOnlyList<OutboxMessage> Items, int TotalCount)> GetFailedPageAsync(int skip, int take)
+    public Task<(IReadOnlyList<OutboxMessage> Items, int TotalCount)> GetFailedPageAsync(int skip, int take) =>
+        PageAsync(context.OutboxMessages.Where(m => m.Status == OutboxMessageStatus.Failed), m => m.LastAttemptAt, skip, take);
+
+    // Failed at least once, or held back without a try of its own (OutboxMessage.IsHeldBack, the same terms); a held-back
+    // one sorts by when it was saved
+    public Task<(IReadOnlyList<OutboxMessage> Items, int TotalCount)> GetRetryingPageAsync(int skip, int take) =>
+        PageAsync(context.OutboxMessages.Where(m => m.Status == OutboxMessageStatus.Pending
+                && (m.Attempts > 0 || m.NextAttemptAt > (m.RetriedAt ?? m.CreatedAt))),
+            m => m.LastAttemptAt ?? m.CreatedAt, skip, take);
+
+    /// <summary>A page of these messages, latest first by <paramref name="when"/>, with what the lists show of each.</summary>
+    private static async Task<(IReadOnlyList<OutboxMessage> Items, int TotalCount)> PageAsync(
+        IQueryable<OutboxMessage> messages, System.Linq.Expressions.Expression<Func<OutboxMessage, DateTime?>> when, int skip, int take)
     {
-        var failed = context.OutboxMessages.Where(m => m.Status == OutboxMessageStatus.Failed);
-        var totalCount = await failed.CountAsync();
-        // The ID last (time-ordered), so messages that failed at the same moment keep their place between pages
-        var items = await failed.AsNoTracking()
+        var totalCount = await messages.CountAsync();
+        // The ID last (time-ordered), so messages tried at the same moment keep their place between pages
+        var items = await messages.AsNoTracking()
             .Include(m => m.Lead)
             .Include(m => m.Installation).ThenInclude(i => i!.Customer)
             .Include(m => m.Installation).ThenInclude(i => i!.Address)
             .Include(m => m.RetriedBy)
-            .OrderByDescending(m => m.LastAttemptAt).ThenByDescending(m => m.Id)
+            .OrderByDescending(when).ThenByDescending(m => m.Id)
             .Skip(skip).Take(take)
             .ToListAsync();
         return (items, totalCount);

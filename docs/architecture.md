@@ -272,11 +272,16 @@ Development default, refused in Production. Development wraps the provider's sen
 ([measurements](measurements.md#4-measurement-harness)).
 
 ### Administration (FR-N2)
-All `Admin`; the staff app's Failed notifications screen uses them.
+All `Admin`; the staff app's Notifications screen uses them.
 - `GET /api/notifications/failed` (paginated) lists the Failed messages, newest failure first: which email, to whom
   (the person, or the office for its alert, or for a switch-on email the customer, as the email service addresses
   them), the lead or the installation it is about, when it was saved and
   last tried, the attempts, the last error, and who retried it before.
+- `GET /api/notifications/retrying` (paginated) lists the messages still being tried: Pending, with at least one
+  failed attempt, or held back behind one that found the mail server unreachable (`OutboxMessage.IsHeldBack`: no
+  attempt of its own, its next attempt pushed past when it was saved or retried). Newest attempt first, a held-back one
+  by when it was saved; the same fields plus the next attempt, the gap between attempts now (`OutboxMessage.RetryDelay`,
+  the schedule's step, in seconds; null while held back), `heldBack`, and when it gives up.
 - `POST /api/notifications/{id}/retry` retries one; `POST /api/notifications/failed/retry` retries every message
   Failed at that moment and answers how many. A retry is one conditional `UPDATE … WHERE status = 'Failed'`:
   Pending, due now, attempts back to 0, `give_up_at` 24 h from now (the schedule starts over), `retried_at` and

@@ -18,6 +18,28 @@ public sealed record FailedNotificationResponse(
     DateTime? RetriedAt,
     string? RetriedBy);
 
+/// <summary>
+/// An email the outbox is still trying, after at least one failed attempt, or held back without a try of its own while
+/// the mail server couldn't be reached (<c>HeldBack</c>; then no last attempt, gap or error): the failed list's fields,
+/// plus its next attempt, the gap between attempts now (the outbox's schedule, BR-N2) and when it gives up.
+/// </summary>
+public sealed record RetryingNotificationResponse(
+    Guid Id,
+    string Type,
+    RecipientResponse To,
+    LeadSummary? Lead,
+    InstallationRef? Installation,
+    DateTime CreatedAt,
+    DateTime? LastAttemptAt,
+    DateTime NextAttemptAt,
+    int? RetryEverySeconds,
+    bool HeldBack,
+    DateTime GiveUpAt,
+    int Attempts,
+    string? LastError,
+    DateTime? RetriedAt,
+    string? RetriedBy);
+
 public sealed record RecipientResponse(string Name, string Address);
 
 public sealed record LeadSummary(int Id, string Name);

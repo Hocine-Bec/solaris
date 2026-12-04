@@ -9,8 +9,8 @@ using WebAPI.Security;
 namespace WebAPI.Controllers;
 
 /// <summary>
-/// The emails the outbox couldn't send in 24 hours of tries, and retrying them (FR-N2): the office's (Admin). A retry
-/// gives an email another 24 hours; the dispatcher sends it within seconds.
+/// The emails the outbox is still trying, those it couldn't send in 24 hours of tries, and retrying the latter (FR-N2):
+/// the office's (Admin). A retry gives an email another 24 hours; the dispatcher sends it within seconds.
 /// </summary>
 [Route("api/notifications")]
 [Authorize(Policy = Policies.Admin)]
@@ -22,6 +22,15 @@ public class NotificationsController(INotificationService service) : ApiControll
     public async Task<ActionResult<PagedResponse<FailedNotificationResponse>>> GetFailed([FromQuery] PageRequest request)
     {
         return Ok(await service.GetFailedPageAsync(request));
+    }
+
+    /// <summary>The emails still being tried after a failed attempt; the outbox sends them again on its own.</summary>
+    [HttpGet("retrying")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<PagedResponse<RetryingNotificationResponse>>> GetRetrying([FromQuery] PageRequest request)
+    {
+        return Ok(await service.GetRetryingPageAsync(request));
     }
 
     [HttpPost("{id:guid}/retry")]
