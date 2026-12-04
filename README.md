@@ -16,6 +16,17 @@ readings.
 
 ![The staff app's Production page: the fleet's last full day, its pace against the fleet median, a 30-day trend, the health of 150 systems and a map of the states](docs/images/production.png)
 
+## Live demo
+
+- **The marketing site and its quote form:** [solaris-clean.vercel.app](https://solaris-clean.vercel.app). The quote
+  form sends a real welcome email to the address you type.
+- **The staff app:** [solaris-crm.onrender.com/crm/](https://solaris-crm.onrender.com/crm/). Sign in as
+  `demo.admin@example.com` (Admin) or `demo.technician@example.com` (Technician), same password for both `Testing27.`.
+
+The data is invented, and anyone signed in can change it. A simulator sends each running system's readings every 15
+minutes, so the dashboards always have a last day. It runs on free plans (Render for the API and the staff app, Aiven
+for PostgreSQL, Vercel for the marketing site), so pages are slower than on a developer's machine.
+
 ## What it does
 
 **For a visitor.** The quote form takes three steps (contact, property, last details) and, with an address service
@@ -69,7 +80,7 @@ Readings up to 30 days late are accepted and correct the days they belong to.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.png">
-  <img alt="Solaris's architecture: the marketing site, the staff app and the inverter gateways reach Caddy on one machine run by Docker Compose; Caddy serves the staff app's files and passes /api and /health to the API, whose layers are WebAPI, Application, Domain and Infrastructure, with an outbox dispatcher and Hangfire's rollup job in the background; the API stores everything in PostgreSQL 18 and sends email through Gmail SMTP." src="docs/images/architecture-light.png">
+  <img alt="Solaris's architecture: the marketing site (on Vercel), the staff app and the inverter gateways reach one origin on a Render web service, where the API serves the staff app's files, /api and /health; its layers are WebAPI, Application, Domain and Infrastructure, with an outbox dispatcher and Hangfire's rollup job in the background; the API stores everything in PostgreSQL 18 on Aiven and sends email through Gmail's API over HTTPS." src="docs/images/architecture-light.png">
 </picture>
 
 The backend is a layered solution (`Domain` ← `Application` ← `Infrastructure` ← `WebAPI`, [ADR 1](docs/adr/0001-layered-solution.md)).
@@ -264,7 +275,7 @@ The full list, with the reasons, is in [functional requirements](docs/functional
 ## Stack
 
 ASP.NET Core (.NET 10) · EF Core · PostgreSQL 18 · Hangfire · MimeKit · React · TypeScript · Vite ·
-Tailwind CSS · TanStack Query · React Hook Form · Zod · Docker Compose · Caddy · xUnit · Testcontainers · Vitest · k6
+Tailwind CSS · TanStack Query · React Hook Form · Zod · Docker Compose · Caddy · Render · Aiven · Vercel · xUnit · Testcontainers · Vitest · k6
 
 ## Documentation
 
