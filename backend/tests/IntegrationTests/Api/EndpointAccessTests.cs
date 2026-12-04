@@ -24,7 +24,9 @@ public class EndpointAccessTests(PostgresFixture database) : ApiTestBase(databas
     private static readonly Dictionary<string, Access> Table = new()
     {
         ["GET health/live"] = Access.Anyone,   // the platform's probes
+        ["HEAD health/live"] = Access.Anyone,   // an uptime monitor's
         ["GET health/ready"] = Access.Anyone,
+        ["HEAD health/ready"] = Access.Anyone,
         ["POST api/auth/login"] = Access.Anyone,
         ["POST api/auth/logout"] = Access.Anyone,
         ["GET api/auth/me"] = Access.Staff,

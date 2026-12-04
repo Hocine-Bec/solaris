@@ -125,7 +125,8 @@ dotnet ef database update --project backend/src/Infrastructure --startup-project
 
 ## Health and logging
 
-- **Health checks:** `GET /health/live` and `GET /health/ready`, open to anyone. The body is only the status,
+- **Health checks:** `/health/live` and `/health/ready`, for `GET` and `HEAD` (uptime monitors often ask with `HEAD`),
+  open to anyone. The body is only the status,
   `Healthy` or `Unhealthy`; why a check failed goes to the log, at Error.
   - `/health/live` answers `200` while the process is up. It runs no check, so a database outage doesn't get the API
     restarted: a restart wouldn't bring the database back.

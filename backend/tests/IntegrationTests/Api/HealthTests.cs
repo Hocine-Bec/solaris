@@ -28,6 +28,19 @@ public class HealthTests(PostgresFixture database) : ApiTestBase(database)
         (await response.Content.ReadAsStringAsync(Ct)).Should().Be("Healthy");
     }
 
+    [Theory]
+    [InlineData("/health/live")]
+    [InlineData("/health/ready")]
+    public async Task Health_AskedWithHead_AnswersOk(string path)
+    {
+        // Uptime monitors often ask with HEAD; anything else would read as the site being down
+        using var request = new HttpRequestMessage(HttpMethod.Head, path);
+
+        var response = await CreateClient().SendAsync(request, Ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
     [Fact]
     public async Task Ready_ACheckFails_Answers503WithTheStatusOnly()
     {

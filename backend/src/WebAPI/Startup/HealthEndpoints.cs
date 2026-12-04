@@ -5,8 +5,9 @@ using Microsoft.AspNetCore.Routing;
 namespace WebAPI.Startup;
 
 /// <summary>
-/// The two health endpoints (docs/operations.md, Health and logging), open to anyone. The body is only the status's
-/// name (<c>Healthy</c> or <c>Unhealthy</c>): why a check failed goes to the log, not to a public response.
+/// The two health endpoints (docs/operations.md, Health and logging), open to anyone, for GET and HEAD (uptime monitors
+/// often ask with HEAD). The body is only the status's name (<c>Healthy</c> or <c>Unhealthy</c>): why a check failed
+/// goes to the log, not to a public response.
 /// </summary>
 public static class HealthEndpoints
 {
@@ -18,7 +19,7 @@ public static class HealthEndpoints
         // The process is up and answering. It runs no check, so a database outage doesn't get the API restarted:
         // a restart wouldn't bring the database back.
         app.MapHealthChecks(LivePath, new HealthCheckOptions { Predicate = _ => false })
-            .WithMetadata(new HttpMethodMetadata(["GET"]))
+            .WithMetadata(new HttpMethodMetadata(["GET", "HEAD"]))
             .AllowAnonymous();
 
         // The API can serve requests: the database answers (503 if it doesn't, or not in time). The mail server isn't
@@ -27,7 +28,7 @@ public static class HealthEndpoints
             {
                 Predicate = check => check.Tags.Contains(DatabaseHealthCheck.ReadinessTag)
             })
-            .WithMetadata(new HttpMethodMetadata(["GET"]))
+            .WithMetadata(new HttpMethodMetadata(["GET", "HEAD"]))
             .AllowAnonymous();
 
         return app;
