@@ -263,7 +263,7 @@ The full list, with the reasons, is in [functional requirements](docs/functional
 
 ## Stack
 
-ASP.NET Core (.NET 10) · EF Core · PostgreSQL 18 · Hangfire · MailKit · React · TypeScript · Vite ·
+ASP.NET Core (.NET 10) · EF Core · PostgreSQL 18 · Hangfire · MimeKit · React · TypeScript · Vite ·
 Tailwind CSS · TanStack Query · React Hook Form · Zod · Docker Compose · Caddy · xUnit · Testcontainers · Vitest · k6
 
 ## Documentation
