@@ -91,6 +91,10 @@ if (builder.Environment.IsDevelopment())
 // Other sites' pages may send the quote form, from the origins in Cors:AllowedOrigins, and call nothing else (BR-S2)
 builder.Services.AddCrossSiteCalls(builder.Configuration);
 
+// The staff app's files, when this API serves them itself (StaffApp:Root), and no Server header naming Kestrel
+builder.Services.AddStaffApp(builder.Configuration);
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+
 var app = builder.Build();
 
 // Check every setting now, before the database is touched; app.Run() would only check them after the migrations.
@@ -159,6 +163,10 @@ app.Services.GetRequiredService<IRecurringJobManager>().AddOrUpdate<Infrastructu
     Infrastructure.Production.RollupJob.RecurringJobId, job => job.RunAsync(CancellationToken.None), Cron.Minutely());
 
 app.UseHttpsRedirection();
+
+// The security headers on every answer, then the staff app's files under /crm/ when StaffApp:Root names them
+app.UseSecurityHeaders();
+app.UseStaffApp();
 
 // No default policy: only the endpoints that name one (the quote form) answer other sites, and its preflight
 // requests are answered here, before the session checks.

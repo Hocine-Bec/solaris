@@ -131,16 +131,14 @@ internal static class Program
         var ct = cancel.Token;
 
         var devices = await DemoDevice.ReadAsync(settings.DevicesPath);
-        // The first round starts an hour before the seed wrote the file, to be sure it meets the seeded history: what
-        // overlaps is counted as duplicates and stored once
-        var from = await Simulator.ReadStateAsync(settings.StatePath, ct)
-                   ?? File.GetLastWriteTimeUtc(settings.DevicesPath).AddHours(-1);
+        var from = Simulator.StartFrom(await Simulator.ReadStateAsync(settings.StatePath, ct), DateTime.UtcNow);
         using var api = new HttpClient { BaseAddress = settings.ApiUrl, Timeout = TimeSpan.FromSeconds(60) };
         Console.WriteLine($"Simulating {devices.Count(d => !d.Silent)} systems ({devices.Count(d => d.Silent)} silent on purpose) " +
                           $"to {settings.ApiUrl}, from {from:yyyy-MM-dd HH:mm} UTC.");
 
         try
         {
+            await Simulator.WaitForApiAsync(api, TimeSpan.FromSeconds(5), ct);
             while (true)
             {
                 var now = DateTime.UtcNow;
@@ -148,6 +146,10 @@ internal static class Program
                 Console.WriteLine($"{now:yyyy-MM-dd HH:mm} UTC: {round.Systems} systems, {round.Accepted:N0} readings stored, " +
                                   $"{round.Duplicates:N0} already there, {round.Rejected:N0} refused." +
                                   (round.KeysRefused.Count > 0 ? $" Keys refused (replaced or switched off in the app): installations {string.Join(", ", round.KeysRefused)}." : ""));
+                if (round.WrongDevicesFile)
+                    await Console.Error.WriteLineAsync($"  Every key was refused: {settings.DevicesPath} doesn't belong to this database " +
+                                                       "(another seed wrote it). Nothing saved; seed this database again, then delete " +
+                                                       $"{settings.StatePath}.");
                 foreach (var failure in round.Failures)
                     await Console.Error.WriteLineAsync($"  Not sent, retried next round: {failure}");
                 if (round.Complete)

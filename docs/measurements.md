@@ -252,7 +252,8 @@ p95 123,193, 122,923, 122,895 ms (p50 67,015, 66,734, 66,789 ms). The dispatcher
 **Realism check, as measured** (2026-11-10, the code of tag `p1-before`; `env.md` says `dirty` because these two
 script options weren't committed yet; raw results in `perf/results/p1/2026-11-10-realism/` and
 `perf/results/p1/2026-11-10-realism-sequential/`). Gmail's SMTP server, each email on its own connection, as
-`GmailSmtpEmailSender` sends:
+`GmailSmtpEmailSender` sent at that tag (the API now sends through Gmail's API over HTTPS, `GmailApiEmailSender`;
+these figures are the SMTP sender's and weren't measured again):
 
 | Run | p50 | p95 | p99 | Failed requests | Emails accepted |
 |---|---|---|---|---|---|

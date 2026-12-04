@@ -37,7 +37,8 @@ public class ProductionTests(PostgresFixture database) : ApiTestBase(database)
     /// Readings written straight into the table: the endpoint sums whatever is there, and a device's own upload is
     /// limited to 30 days and 500 at a time (BR-T1), which these tests aren't about.
     /// </summary>
-    private async Task GiveReadingsAsync(int installationId, DateOnly day, string zone, decimal totalKwh, int slots = 40)
+    /// <summary>The day's readings, spread over <paramref name="slots"/>; returns the kWh written, each slot rounded to a whole Wh.</summary>
+    private async Task<decimal> GiveReadingsAsync(int installationId, DateOnly day, string zone, decimal totalKwh, int slots = 40)
     {
         var (fromUtc, _) = LocalDays.WindowUtc(day, zone);
         var each = (int)Math.Round(totalKwh * EnergyReading.WhPerKwh / slots);
@@ -57,6 +58,7 @@ public class ProductionTests(PostgresFixture database) : ApiTestBase(database)
             $"INSERT INTO production_dirty_days (installation_id, day) VALUES ({installationId}, {day}) ON CONFLICT DO NOTHING", Ct);
         using var scope = ApiServices.CreateScope();
         await scope.ServiceProvider.GetRequiredService<RollupJob>().RunAsync(Ct);
+        return (decimal)each * slots / EnergyReading.WhPerKwh;
     }
 
     private async Task<JsonElement> FleetAsync(HttpClient admin) =>
@@ -91,7 +93,12 @@ public class ProductionTests(PostgresFixture database) : ApiTestBase(database)
     /// one made half; on the storm the ten made 30% and the one 15%. Eleven quote forms is past the limit per address
     /// (BR-S1), so the API runs with it off, as the measurement runs do.
     /// </summary>
-    private async Task<(HttpClient Admin, List<int> Ids, DateOnly Clear, DateOnly Storm)> ClearDayThenStormAsync()
+    /// <summary>
+    /// Eleven systems: ten keep the table's pace on a clear day and make 30% of it in a storm the next, one makes half of
+    /// that both days. <c>Pace</c> is the ten's ratio each day, as written (each slot a whole Wh).
+    /// </summary>
+    private async Task<(HttpClient Admin, List<int> Ids, DateOnly Clear, DateOnly Storm, (decimal Clear, decimal Storm) Pace)>
+        ClearDayThenStormAsync()
     {
         CreateClient(environment: "Development",
             settings: new Dictionary<string, string> { ["RateLimiting:Enabled"] = "false" }).Dispose();
@@ -104,14 +111,15 @@ public class ProductionTests(PostgresFixture database) : ApiTestBase(database)
 
         var storm = FleetDay();
         var clear = storm.AddDays(-1);
+        var pace = new Dictionary<DateOnly, decimal>();
         foreach (var (day, kept, lagged) in new[] { (clear, 1.00m, 0.50m), (storm, 0.30m, 0.15m) })
         {
             var expected = Production.ExpectedKwh(8.4m, "TX", day.Month);
             foreach (var id in ids.Take(10))
-                await GiveReadingsAsync(id, day, UsTimeZones.Central, expected * kept);
+                pace[day] = await GiveReadingsAsync(id, day, UsTimeZones.Central, expected * kept) / expected;
             await GiveReadingsAsync(ids[10], day, UsTimeZones.Central, expected * lagged);
         }
-        return (admin, ids, clear, storm);
+        return (admin, ids, clear, storm, (pace[clear], pace[storm]));
     }
 
     [Fact]
@@ -215,8 +223,9 @@ public class ProductionTests(PostgresFixture database) : ApiTestBase(database)
         foreach (var id in ids)
             await ActiveSinceAsync(id, 10);
         var expected = Production.ExpectedKwh(8.4m, "TX", day.Month);
+        var pace = 0m;
         foreach (var id in ids.Take(10))
-            await GiveReadingsAsync(id, day, UsTimeZones.Central, expected * 0.20m);
+            pace = await GiveReadingsAsync(id, day, UsTimeZones.Central, expected * 0.20m) / expected;
         await GiveReadingsAsync(ids[10], day, UsTimeZones.Central, expected * 0.05m);
 
         // Act
@@ -225,7 +234,8 @@ public class ProductionTests(PostgresFixture database) : ApiTestBase(database)
         // Assert - the ten that kept pace are Excellent though they made a fifth of the table; the one that didn't
         // is Critical
         fleet.GetProperty("reporting").GetInt32().Should().Be(11);
-        fleet.GetProperty("fleetMedianRatio").GetDecimal().Should().BeApproximately(0.20m, 0.001m);
+        // A fifth of the table, as written (each slot a whole Wh)
+        fleet.GetProperty("fleetMedianRatio").GetDecimal().Should().BeApproximately(pace, 0.000001m);
         (CountOf(fleet, "Excellent"), CountOf(fleet, "Critical")).Should().Be((10, 1));
         fleet.GetProperty("worst").EnumerateArray().Single().GetProperty("installationId").GetInt32().Should().Be(ids[10]);
     }
@@ -312,7 +322,7 @@ public class ProductionTests(PostgresFixture database) : ApiTestBase(database)
     public async Task ADR15_ASystemsDays_AreJudgedAgainstTheFleet_AsTheDashboardJudgesThem()
     {
         // Arrange
-        var (admin, ids, _, storm) = await ClearDayThenStormAsync();
+        var (admin, ids, _, storm, _) = await ClearDayThenStormAsync();
 
         // Act
         var keptPace = await OkJsonAsync(admin.GetAsync($"/api/production/installations/{ids[0]}/years/{storm.Year}/months/{storm.Month}", Ct));
@@ -426,16 +436,18 @@ public class ProductionTests(PostgresFixture database) : ApiTestBase(database)
     public async Task FR_P5_TheFleetsDays_GiveEachDaysPace_AndAStormMovesThePaceNotTheCount()
     {
         // Arrange
-        var (admin, _, clear, storm) = await ClearDayThenStormAsync();
+        var (admin, _, clear, storm, pace) = await ClearDayThenStormAsync();
 
         // Act
         var trend = await OkJsonAsync(admin.GetAsync($"/api/production/fleet/days?from={Iso(clear)}&to={Iso(storm)}", Ct));
 
-        // Assert - the pace falls from the table's to 30%, and the same one system needs a look on both days
+        // Assert - the pace falls from the table's to 30% (as written, each slot a whole Wh), and the same one system
+        // needs a look on both days
         var days = trend.GetProperty("days").EnumerateArray().ToList();
         days.Select(DayOf).Should().Equal(clear, storm);
-        days[0].GetProperty("fleetMedianRatio").GetDecimal().Should().BeApproximately(1.00m, 0.001m);
-        days[1].GetProperty("fleetMedianRatio").GetDecimal().Should().BeApproximately(0.30m, 0.001m);
+        days[0].GetProperty("fleetMedianRatio").GetDecimal().Should().BeApproximately(pace.Clear, 0.000001m);
+        days[1].GetProperty("fleetMedianRatio").GetDecimal().Should().BeApproximately(pace.Storm, 0.000001m);
+        pace.Storm.Should().BeApproximately(0.30m, 0.01m);
         days.Should().OnlyContain(d => d.GetProperty("needsALook").GetInt32() == 1
             && d.GetProperty("installations").GetInt32() == 11 && d.GetProperty("reporting").GetInt32() == 11);
     }
@@ -472,7 +484,7 @@ public class ProductionTests(PostgresFixture database) : ApiTestBase(database)
     public async Task FR_P5_ADatesNeedsALook_IsTheFleetDaysOwnCount()
     {
         // Arrange
-        var (admin, _, _, storm) = await ClearDayThenStormAsync();
+        var (admin, _, _, storm, _) = await ClearDayThenStormAsync();
 
         // Act
         var fleet = await FleetAsync(admin);

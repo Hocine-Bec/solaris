@@ -51,7 +51,7 @@ public class FailedNotificationsTests(PostgresFixture database) : ApiTestBase(da
         switch (status)
         {
             case OutboxMessageStatus.Failed:
-                message.RecordFailure("The mail server smtp.gmail.com:587 can't be reached.", failedAt);
+                message.RecordFailure("Gmail's API (gmail.googleapis.com) can't be reached.", failedAt);
                 break;
             case OutboxMessageStatus.Sent:
                 message.MarkSent(message.CreatedAt.AddMinutes(1));
@@ -86,7 +86,7 @@ public class FailedNotificationsTests(PostgresFixture database) : ApiTestBase(da
         first.GetProperty("to").GetProperty("name").GetString().Should().Be($"{newer.Lead.FirstName} {newer.Lead.LastName}");
         first.GetProperty("lead").GetProperty("id").GetInt32().Should().Be(newer.Lead.Id);
         first.GetProperty("attempts").GetInt32().Should().Be(1);
-        first.GetProperty("lastError").GetString().Should().Be("The mail server smtp.gmail.com:587 can't be reached.");
+        first.GetProperty("lastError").GetString().Should().Be("Gmail's API (gmail.googleapis.com) can't be reached.");
         first.GetProperty("retriedBy").ValueKind.Should().Be(JsonValueKind.Null);
     }
 

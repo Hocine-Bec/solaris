@@ -14,7 +14,7 @@ demo data.
 Standard ASP.NET Core configuration, from two places:
 
 - **`backend/src/WebAPI/appsettings.json`** (committed): non-secret defaults only, such as the JWT issuer and the
-  SMTP host.
+  sender's name.
 - **Environment variables**, which override it using `Section__Key` names: the secrets, and anything specific to
   one machine. Locally they come from one gitignored `.env` file at the repository root (copy `.env.example`),
   which the IDE and docker compose load; in production, the hosting platform sets them. The API never reads a
@@ -39,12 +39,13 @@ variables directly, and secrets never go in `appsettings.json`.
 | `Email__FromAddress` | `.env` | The sender's address; sales notifications are sent to it too |
 | `Email__SiteUrl` | `appsettings.Development.json` (`http://localhost:5173`); the environment outside Development | The marketing site's address, for the links in emails (the welcome email links to its How it works page); required, absolute |
 | `Email__SimulatedLatencyMs` | `appsettings.json` | `Recording` only: how long each email takes, 2000 ms by default |
-| `Email__Smtp__Host`, `Email__Smtp__Port` | `appsettings.json` | `smtp.gmail.com`, 587 |
-| `Email__Gmail__ClientId`, `Email__Gmail__ClientSecret`, `Email__Gmail__RefreshToken` | `.env` | Required only when `Email__Provider=Gmail` |
+| `Email__Gmail__ClientId`, `Email__Gmail__ClientSecret`, `Email__Gmail__RefreshToken` | `.env` | Required only when `Email__Provider=Gmail`. The emails go through Gmail's API over HTTPS (`users.messages.send`), so no SMTP port is needed: the Google Cloud project needs the Gmail API enabled, and the refresh token the `https://mail.google.com/` scope |
+| `Jobs__WorkerCount` | — | How many background jobs Hangfire runs at once, 1 to 20; unset, Hangfire's default (five per processor, at most 20). Each running job holds a database connection, so a database with few connections needs fewer ([Render](#deployment-on-render)) |
+| `StaffApp__Root` | the Render image (`/app/crm`) | The staff app's build folder, when the API serves the app itself under `/crm/`; it must hold the app's `index.html`, or the API stops at startup. Unset by default: Vite serves the app locally and Caddy in the compose deploy |
 | `FaultInjection__Enabled` | — | Development only (the measurement harness): `true` starts the API with the email fault on; `false` by default |
 | `RateLimiting__Enabled` | — | `true` by default: 5 quote forms and 10 password checks per minute per client address ([architecture](architecture.md#9-security)). `false` only in Development, for measurement runs (the scripts in `perf/` set it); the API refuses it elsewhere |
 | `ForwardedHeaders__KnownNetworks__0`, `__1`, … | — | The proxies whose `X-Forwarded-For` and `X-Forwarded-Proto` the API believes, as networks (`10.0.0.0/8`, or `10.1.2.3/32` for one address). Empty by default: no forwarded header is believed, and the rate limits count the connection's address. Set where the API runs behind a proxy, once its addresses are known; an entry that isn't a network stops the API at startup |
-| `Database__MigrateOnStartup` | `appsettings.Development.json` (`true`); `deploy/compose.yaml` (`true`) | Applies the pending migrations at startup, before the first Admin is checked and anything is served. `false` by default: elsewhere the migrations are applied on purpose ([migrations](#database-migrations)) |
+| `Database__MigrateOnStartup` | `appsettings.Development.json` (`true`); `deploy/compose.yaml` and Render (`true`) | Applies the pending migrations at startup, before the first Admin is checked and anything is served. `false` by default: elsewhere the migrations are applied on purpose ([migrations](#database-migrations)) |
 | `POSTGRES_PASSWORD` | `.env` | Not read by the API: docker compose gives it to the local database ([running locally](#running-locally)) |
 
 ---
@@ -158,8 +159,13 @@ dotnet ef database update --project backend/src/Infrastructure --startup-project
   `dotnet/aspnet:10.0-noble-chiseled-extra`: Ubuntu chiseled, with no shell or package manager, as its non-root
   user, the app's files owned by root; "extra" adds the time-zone data the local days need (BR-P4). It listens on
   8080 over plain HTTP, TLS ending at the platform's edge, and has no `HEALTHCHECK` (there is no shell or curl in
-  it): the platform probes `/health/ready` from outside. `.dockerignore` lets in only `global.json` and the backend's
-  sources, so no `.env` or build output reaches the image.
+  it): the platform probes `/health/ready` from outside. `.dockerignore` lets in only `global.json` and the sources
+  the images are made from (the backend, the demo tool, the staff app and the brand), without installed packages or
+  build output, so no `.env` reaches an image.
+- **The Render image:** [`deploy/render/Dockerfile`](../deploy/render/Dockerfile), from the repository root
+  (`docker build -f deploy/render/Dockerfile -t solaris-render .`): the staff app built on `node:26-alpine`, the API
+  and the demo tool published on `dotnet/sdk:10.0`, run on `dotnet/aspnet:10.0-noble` (Ubuntu with a shell, for its
+  start script's two processes), as the non-root user ([Render](#deployment-on-render)).
 - **The demo tool's image:** [`backend/tools/Solaris.Demo/Dockerfile`](../backend/tools/Solaris.Demo/Dockerfile),
   built the same way from the same base images, with its own ignore file beside it (only the sources it is made from).
   Its `/demo` folder belongs to the app user, so the volume mounted there takes that owner ([demo data](#demo-data)).
@@ -168,7 +174,8 @@ dotnet ef database update --project backend/src/Infrastructure --startup-project
   - **API:** .NET 10 → restore → build (warnings are errors) → unit and integration tests. Testcontainers starts
     PostgreSQL 18 in the runner's Docker.
   - **Marketing site** and **Staff app:** Node.js 26 → `npm ci` → lint → tests → build.
-  - **Docker images:** `docker build -f backend/Dockerfile -t solaris-api .`, then the demo tool's, pushed nowhere, so
+  - **Docker images:** `docker build -f backend/Dockerfile -t solaris-api .`, then the demo tool's and the Render
+    image, pushed nowhere, so
     a Dockerfile that no longer builds fails the pull request. There is no layer cache: the base images come from Microsoft's registry on
     every run.
 
@@ -177,9 +184,41 @@ dotnet ef database update --project backend/src/Infrastructure --startup-project
 
 ---
 
-## Deployment
+## Deployment on Render
 
-The site runs on one Linux machine under Docker Compose (`deploy/compose.yaml`, [ADR 19](adr/0019-one-origin-on-one-machine.md)):
+The site runs as one free Render web service, with its database on Aiven's free PostgreSQL plan
+([ADR 19](adr/0019-one-origin-on-one-machine.md)). The marketing site is hosted on its own (Vercel).
+
+- **One container** (`deploy/render/Dockerfile`, built by Render from the repository): the API, which serves the
+  staff app's files itself under `/crm/` (`StaffApp__Root`), so the app and the API share Render's host name and the
+  session cookie and the same-origin check work unchanged (ADR 7). `/` and `/crm` redirect to `/crm/`; the app's
+  built assets are cached for a year (Vite names them after their content), everything else is checked on each visit;
+  only the app's files are compressed. Every answer carries `X-Content-Type-Options`, `X-Frame-Options` and
+  `Referrer-Policy`, and HSTS on HTTPS.
+- **The simulator beside it:** `deploy/render/start.sh` starts it in the background when the devices file is there
+  (`/etc/secrets/demo-devices.csv`, a Render secret file), restarting it a minute after it stops, then runs the API in
+  its own place. The simulator waits until the API answers `/health/live`, then sends to `http://localhost:8080`. Render's disk doesn't survive a restart, so its
+  progress file (`/tmp`) is lost: it then goes back 29 days, and what was already sent counts as duplicates.
+- **Email:** Gmail's API over HTTPS. Render's free services can't open the SMTP ports (25, 465, 587).
+- **Kept awake:** a free service sleeps after 15 minutes without requests; an uptime monitor requests
+  `/health/ready` every 5 minutes, which also keeps Hangfire, the outbox and the simulator running, and alerts when
+  the API or its database is down.
+- **The database:** Aiven's free plan (1 CPU, 1 GB memory, 1 GB of disk, a capped number of connections). The
+  connection string carries `SSL Mode=VerifyFull` with Aiven's CA certificate (a Render secret file) and a
+  `Maximum Pool Size` under the plan's connections, and `Jobs__WorkerCount` keeps Hangfire's share small.
+- **Settings:** in Render's environment: the connection string, `Jwt__Secret`, the first Admin, the Gmail sender,
+  `Email__SiteUrl` and `Cors__AllowedOrigins__0` (the marketing site), `Database__MigrateOnStartup=true`,
+  `Jobs__WorkerCount`, and `ForwardedHeaders__KnownNetworks__0` (Render's proxy).
+- **Not exposed:** the API reference (Scalar), the OpenAPI document and the Hangfire dashboard exist only in
+  Development.
+- **Release:** a merge to `main` rebuilds the image and replaces the running one; the first start creates the schema
+  and the first Admin. The demo data is seeded once from a developer's machine against the database
+  ([demo data](#demo-data), `dotnet run` against Aiven's connection string), and its devices file uploaded as the
+  secret file.
+
+## Deployment on one machine (compose)
+
+The same site can run on one Linux machine under Docker Compose (`deploy/compose.yaml`), with Caddy in front:
 
 | Service | Image | What it does |
 |---|---|---|
@@ -252,10 +291,12 @@ docker compose -f deploy/compose.yaml --profile demo up -d simulator
   own key, to `POST /api/telemetry/readings` on the internal network, in batches of up to 500, as a gateway would.
   The readings come from the same model as the seed's, so they continue its history. The two silent systems send
   nothing; a system whose key a visitor replaced, or that a visitor switched off, is named in the log and skipped.
+  When every key is refused, the keys file belongs to another seed: the round says so and isn't saved as sent, so
+  the gap is filled once the right file is back.
 - **Where it resumes:** how far it has sent is kept in `/demo/devices.csv.sent`. A stop, a restart or an API that
   doesn't answer leaves a gap that the next round fills, up to 29 days back (the API takes 30). A round that fails is
-  sent again whole: readings already stored are counted as duplicates (BR-T1). Its first round starts an hour before
-  the seed wrote the keys, so it meets the seeded history.
+  sent again whole: readings already stored are counted as duplicates (BR-T1). With no progress file (its first run,
+  or on Render after a restart), it goes back the full 29 days, which meets the seeded history.
 - **Its log:** one line a round (`docker compose -f deploy/compose.yaml logs simulator`): the systems, the readings
   stored, those already there, and any refused.
 - **After a new seed** (a new database, so new keys), restart it, so it reads the new keys. What it had sent before is

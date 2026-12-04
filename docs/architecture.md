@@ -11,7 +11,7 @@ exists in the code.
 ## 1. System context
 
 ```
- Visitor ──▶ Marketing site (React) ──HTTP──▶ ┌───────────────┐ ──SMTP──▶ Gmail
+ Visitor ──▶ Marketing site (React) ──HTTP──▶ ┌───────────────┐ ──HTTPS──▶ Gmail API
  Staff ──▶ Staff app (React) ──────────HTTP──▶ │  Solaris API  │
  Inverter gateway ── HTTP, API key (planned) ─▶ └───────┬───────┘
                                                         ▼
@@ -26,7 +26,7 @@ exists in the code.
   screen shares and the API client); its screens come with their features, so until then staff use the API directly,
   through its API reference (Scalar).
 - **Inverter gateways** upload production readings for their own installation *(planned)*.
-- **Gmail** delivers the notification emails over SMTP.
+- **Gmail** delivers the notification emails, sent through its API over HTTPS.
 - **PostgreSQL** holds all state: the application tables, the outbox and Hangfire's job storage.
 
 ---
@@ -56,12 +56,12 @@ solaris/
 │   ├── brand/                 the tokens, the core components' CSS, the fonts, the logo and the line drawings, shared by the frontends
 │   ├── marketing/             the marketing site and the quote form
 │   └── staff/                 the staff app, served under /crm/
-├── deploy/                    the deployed site: Caddy, the API and PostgreSQL under compose (see operations.md)
+├── deploy/                    the deployed site: the Render image (render/), and Caddy, the API and PostgreSQL under compose (see operations.md)
 └── perf/                      load and fault scripts for P1 and P2, and their raw results (see measurements.md)
 ```
 
 Dependencies point inward: `WebAPI` → `Infrastructure` → `Application` → `Domain` ([ADR 1](adr/0001-layered-solution.md)).
-`Domain` and `Application` don't reference EF Core, Npgsql, Hangfire or MailKit; an architecture test fails if
+`Domain` and `Application` don't reference EF Core, Npgsql, Hangfire or MimeKit; an architecture test fails if
 they do.
 
 ---
@@ -72,7 +72,7 @@ they do.
               ┌──────────────────────── API process (ASP.NET Core) ─────────────────────────┐
  HTTP ───────▶ Controllers ─▶ Services ─▶ Repositories / EF Core ─────────────┐             │
               │                                                               ▼             │
-              │ OutboxDispatcher (every 2 s) ─▶ IEmailSender ─▶ SMTP      PostgreSQL        │
+              │ OutboxDispatcher (every 2 s) ─▶ IEmailSender ─▶ Gmail API PostgreSQL        │
               │ Hangfire: RollupJob (every minute), OutboxCleanupJob (daily)                │
               └─────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -263,9 +263,11 @@ the message is still Pending and is sent again, with the same Message-ID: a rare
 not. A send abandoned because the host is stopping counts no attempt.
 
 ### Senders
-`IEmailSender` hides the mail provider, chosen by `Email:Provider`. In production it is `GmailSmtpEmailSender`
-(MailKit over SMTP, with a Gmail OAuth2 token); it reports a mail server it can't reach with
-`MailServerUnavailableException`. `RecordingEmailSender` sends nothing and waits a set time per email: the
+`IEmailSender` hides the mail provider, chosen by `Email:Provider`. In production it is `GmailApiEmailSender`
+(the email built with MimeKit, sent through Gmail's API, `users.messages.send`, over HTTPS with a Gmail OAuth2 token;
+HTTPS because hosts often block the SMTP ports). It reports Gmail's API unreachable, busy (429) or down (5xx) with
+`MailServerUnavailableException`, so the email waits with the rest of the batch; any other refusal fails that email
+alone, with Gmail's reason. `RecordingEmailSender` sends nothing and waits a set time per email: the
 Development default, refused in Production. Development wraps the provider's sender in the measurement harness
 ([measurements](measurements.md#4-measurement-harness)).
 
@@ -522,8 +524,8 @@ Staff sign-in, sessions and the roles' checks are built; the parts marked *(plan
 - **The client's address behind a proxy:** the forwarded-headers middleware believes `X-Forwarded-For` (the last
   address, the one the proxy added) and `X-Forwarded-Proto` only from the networks in `ForwardedHeaders__KnownNetworks`.
   None are listed by default, and then the middleware isn't added at all (with empty lists it would believe every
-  sender), so a client can't claim another address to get past the limits. The deployed site lists one address, its
-  Caddy's ([operations](operations.md#deployment)).
+  sender), so a client can't claim another address to get past the limits. The deployed site lists its proxy's: Render's on
+  Render ([operations](operations.md#deployment-on-render)), Caddy's one address under compose.
 - **Hangfire dashboard:** mapped in Development only, at `/hangfire`, as an endpoint (so the guard test sees it),
   open to anyone there like the API reference, and answering requests from the same machine only (Hangfire's own
   check). Elsewhere the address doesn't exist.
@@ -559,7 +561,7 @@ Architecture decisions are recorded as ADRs, one file each, in [`adr/`](adr/):
 | [16](adr/0016-set-based-ingestion.md) | Readings written set-based: one statement per batch |
 | [17](adr/0017-incremental-daily-rollups.md) | Production added up per day, incrementally, from the days that changed |
 | [18](adr/0018-local-time-per-installation.md) | Days counted in each installation's own time zone |
-| [19](adr/0019-one-origin-on-one-machine.md) | The staff app and the API on one origin, on one machine |
+| [19](adr/0019-one-origin-on-one-machine.md) | The staff app and the API on one origin, in one free service |
 | [20](adr/0020-staff-app-forms-and-charts.md) | The staff app's forms with React Hook Form and Zod; its charts drawn by hand |
 
 Decisions for parts not built yet are added as ADRs when those parts are built.

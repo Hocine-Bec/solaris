@@ -64,9 +64,16 @@ public static class Simulator
     {
         /// <summary>
         /// Every system that has a working key got its readings: the next round can start where this one ended. A
-        /// refused key doesn't hold it back; it won't work next time either.
+        /// refused key doesn't hold it back; it won't work next time either. Unless every key was refused: then the
+        /// devices file isn't this database's, and the round sent nothing.
         /// </summary>
-        public bool Complete => Failures.Count == 0;
+        public bool Complete => Failures.Count == 0 && !WrongDevicesFile;
+
+        /// <summary>
+        /// Every sending system's key was refused: the devices file comes from another seed (only the keys' hashes are
+        /// stored, so a seed's keys work only against its own database).
+        /// </summary>
+        public bool WrongDevicesFile => Systems > 0 && KeysRefused.Count == Systems;
     }
 
     /// <summary>
@@ -135,6 +142,35 @@ public static class Simulator
             }
         }
         return new Round(systems, accepted, duplicates, rejected, refused, failures);
+    }
+
+    /// <summary>
+    /// Where the first round starts: where the last one ended, or, with no record of it (a first run, or a host whose
+    /// disk doesn't survive a restart), as far back as a round reaches. What was already sent counts as duplicates and
+    /// is stored once (BR-T1), so no gap is left, whatever happened while it was stopped.
+    /// </summary>
+    public static DateTime StartFrom(DateTime? sentUntilUtc, DateTime nowUtc) => sentUntilUtc ?? nowUtc - Oldest;
+
+    /// <summary>
+    /// Waits until the API answers <c>/health/live</c>, trying again every <paramref name="every"/>: started beside it
+    /// (the Render image), the simulator would otherwise send its first round before the API listens.
+    /// </summary>
+    public static async Task WaitForApiAsync(HttpClient api, TimeSpan every, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            try
+            {
+                using var response = await api.GetAsync("health/live", cancellationToken);
+                if (response.IsSuccessStatusCode)
+                    return;
+            }
+            catch (HttpRequestException)
+            {
+                // Not listening yet
+            }
+            await Task.Delay(every, cancellationToken);
+        }
     }
 
     /// <summary>The start of the slot under way: everything before it has ended and can be sent.</summary>

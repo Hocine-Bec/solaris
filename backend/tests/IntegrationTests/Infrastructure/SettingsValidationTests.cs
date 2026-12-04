@@ -20,8 +20,6 @@ public class SettingsValidationTests
         ["Email:FromName"] = "Solaris",
         ["Email:FromAddress"] = "sender@example.com",
         ["Email:SiteUrl"] = "https://solaris.example",
-        ["Email:Smtp:Host"] = "smtp.example.com",
-        ["Email:Smtp:Port"] = "587",
         ["Email:Gmail:ClientId"] = "client-id",
         ["Email:Gmail:ClientSecret"] = "client-secret",
         ["Email:Gmail:RefreshToken"] = "refresh-token"
@@ -65,8 +63,6 @@ public class SettingsValidationTests
     [InlineData("Email:FromName", "FromName")]
     [InlineData("Email:FromAddress", "FromAddress")]
     [InlineData("Email:SiteUrl", "SiteUrl")]
-    [InlineData("Email:Smtp:Host", "Host")]
-    [InlineData("Email:Smtp:Port", "Port")]
     [InlineData("Email:Gmail:ClientId", "ClientId")]
     [InlineData("Email:Gmail:ClientSecret", "ClientSecret")]
     [InlineData("Email:Gmail:RefreshToken", "RefreshToken")]
@@ -138,9 +134,10 @@ public class SettingsValidationTests
     [InlineData("Email:SimulatedLatencyMs", "-1", "SimulatedLatencyMs")]
     [InlineData("Email:FromAddress", "not-an-email-address", "FromAddress")]
     [InlineData("Email:SiteUrl", "solaris.example", "SiteUrl")]
-    [InlineData("Email:Smtp:Port", "70000", "Port")]
     [InlineData("Outbox:MaxConcurrentSends", "0", "MaxConcurrentSends")]
     [InlineData("Outbox:MaxConcurrentSends", "21", "MaxConcurrentSends")]
+    [InlineData("Jobs:WorkerCount", "0", "WorkerCount")]
+    [InlineData("Jobs:WorkerCount", "21", "WorkerCount")]
     public void Startup_SettingInvalid_FailsNamingTheSetting(string key, string value, string member)
     {
         // Arrange
