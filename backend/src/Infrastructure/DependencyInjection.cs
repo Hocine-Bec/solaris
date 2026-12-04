@@ -210,6 +210,7 @@ public static class DependencyInjection
         
         // Email: the provider's sender (Email:Provider), which the measurement harness wraps in Development
         services.AddSingleton<IGmailAuthService, GmailAuthService>();
+        services.AddHttpClient(GmailApiEmailSender.HttpClientName, client => client.BaseAddress = GmailApiEmailSender.ApiAddress);
         services.AddScoped<IEmailSender>(CreateProviderSender);
         services.AddScoped<IEmailService, EmailService>();
         services.AddScoped<ILeadNotifier>(CreateLeadNotifier);
@@ -239,7 +240,9 @@ public static class DependencyInjection
         var options = provider.GetRequiredService<IOptions<EmailOptions>>();
         return options.Value.Provider switch
         {
-            EmailProvider.Gmail => new GmailSmtpEmailSender(provider.GetRequiredService<IGmailAuthService>(), options),
+            EmailProvider.Gmail => new GmailApiEmailSender(
+                provider.GetRequiredService<IHttpClientFactory>().CreateClient(GmailApiEmailSender.HttpClientName),
+                provider.GetRequiredService<IGmailAuthService>(), options),
             EmailProvider.Recording => new RecordingEmailSender(options),
             var other => throw new UnreachableException($"No sender for the email provider {other}.")
         };

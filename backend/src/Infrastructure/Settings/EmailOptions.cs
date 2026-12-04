@@ -1,9 +1,8 @@
 using System.ComponentModel.DataAnnotations;
-using Microsoft.Extensions.Options;
 
 namespace Infrastructure.Settings;
 
-/// <summary>The <c>Email</c> section: the provider, the sender, the SMTP server and the Gmail OAuth client.</summary>
+/// <summary>The <c>Email</c> section: the provider, the sender and the Gmail OAuth client.</summary>
 public sealed class EmailOptions
 {
     public const string SectionName = "Email";
@@ -27,32 +26,20 @@ public sealed class EmailOptions
     [Required, Url]
     public string SiteUrl { get; set; } = string.Empty;
 
-    [Required, ValidateObjectMembers]
-    public SmtpOptions Smtp { get; set; } = new();
-
     /// <summary>Required only when <see cref="Provider"/> is Gmail (<see cref="EmailOptionsValidator"/>).</summary>
     public GmailOptions Gmail { get; set; } = new();
 }
 
 public enum EmailProvider
 {
-    /// <summary>Gmail's SMTP server, with an OAuth2 token: real emails.</summary>
+    /// <summary>Gmail's API over HTTPS, with an OAuth2 token: real emails.</summary>
     Gmail,
 
     /// <summary>No email is sent; each one takes <see cref="EmailOptions.SimulatedLatencyMs"/>.</summary>
     Recording
 }
 
-public sealed class SmtpOptions
-{
-    [Required]
-    public string Host { get; set; } = string.Empty;
-
-    [Range(1, 65535)]
-    public int Port { get; set; }
-}
-
-/// <summary>The Gmail OAuth client the SMTP login uses. All three values are secrets.</summary>
+/// <summary>The Gmail OAuth client the API's sends use. All three values are secrets.</summary>
 public sealed class GmailOptions
 {
     [Required]

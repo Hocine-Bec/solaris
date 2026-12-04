@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Net.Http.Json;
 using System.Net.Sockets;
 using Application.Common.Exceptions;
 using Application.Common.Models;
@@ -121,27 +122,60 @@ public class EmailSenderTests(PostgresFixture database) : IntegrationTestBase(da
     }
 
     [Fact]
-    public async Task GmailSmtp_MailServerUnreachable_ThrowsMailServerUnavailable()
+    public async Task GmailApi_SendsTheMimeAsRaw_WithTheAccessToken()
     {
-        // A port that was just free, so nothing listens on it: the connection is refused.
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
-        var options = Options.Create(new EmailOptions
-        {
-            FromName = "Solaris",
-            FromAddress = "sales@example.com",
-            Smtp = new SmtpOptions { Host = "127.0.0.1", Port = port }
-        });
+        var gmail = new StubGmailApi(HttpStatusCode.OK, """{"id":"18c1","threadId":"18c1"}""");
+        var message = Welcome with { OutboxMessageId = Guid.Parse("019a8a3e-7c41-7b12-9d3e-5a1c2b3d4e5f") };
 
-        var act = () => new GmailSmtpEmailSender(new StubGmailAuth(), options).SendAsync(Welcome, Ct);
+        await GmailApi(gmail).SendAsync(message, Ct);
 
-        await act.Should().ThrowAsync<MailServerUnavailableException>().WithMessage($"*127.0.0.1:{port}*");
+        var request = gmail.Requests.Should().ContainSingle().Subject;
+        request.Method.Should().Be(HttpMethod.Post);
+        request.Uri.Should().Be(new Uri("https://gmail.googleapis.com/gmail/v1/users/me/messages/send"));
+        request.Authorization.Should().Be("Bearer access-token");
+        // users.messages.send takes the whole email, base64url-encoded, in "raw"
+        var raw = System.Buffers.Text.Base64Url.DecodeFromChars(request.Json.GetProperty("raw").GetString());
+        var sent = await MimeMessage.LoadAsync(new MemoryStream(raw), Ct);
+        sent.To.Mailboxes.Single().Address.Should().Be("jane.doe@example.com");
+        sent.Subject.Should().Be("Welcome");
+        sent.MessageId.Should().Be("019a8a3e-7c41-7b12-9d3e-5a1c2b3d4e5f@example.com");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task GmailApi_BusyOrDown_ThrowsMailServerUnavailable_WithGmailsReason(HttpStatusCode status)
+    {
+        var gmail = new StubGmailApi(status, """{"error":{"code":503,"message":"The service is currently unavailable."}}""");
+
+        var act = () => GmailApi(gmail).SendAsync(Welcome, Ct);
+
+        await act.Should().ThrowAsync<MailServerUnavailableException>()
+            .WithMessage($"*{(int)status} The service is currently unavailable.*");
     }
 
     [Fact]
-    public void GmailSmtp_Mime_HasBothPartsTheInlineImageAndTheReplyTo()
+    public async Task GmailApi_Unreachable_ThrowsMailServerUnavailable()
+    {
+        var act = () => GmailApi(new StubGmailApi(unreachable: true)).SendAsync(Welcome, Ct);
+
+        await act.Should().ThrowAsync<MailServerUnavailableException>().WithMessage("*gmail.googleapis.com*");
+    }
+
+    [Fact]
+    public async Task GmailApi_Refused_FailsWithGmailsReason_NotAsUnavailable()
+    {
+        // A refusal (a bad token, say) is this email's failure: the outbox goes on with the rest of the batch
+        var gmail = new StubGmailApi(HttpStatusCode.Unauthorized, """{"error":{"code":401,"message":"Invalid Credentials"}}""");
+
+        var act = () => GmailApi(gmail).SendAsync(Welcome, Ct);
+
+        (await act.Should().ThrowAsync<Exception>()).Which.Should().NotBeOfType<MailServerUnavailableException>()
+            .And.Subject.As<Exception>().Message.Should().Contain("401 Invalid Credentials");
+    }
+
+    [Fact]
+    public void GmailApi_Mime_HasBothPartsTheInlineImageAndTheReplyTo()
     {
         var image = new InlineImage("wordmark@solaris", "image/png", [0x89, 0x50, 0x4e, 0x47]);
         var message = Welcome with
@@ -151,7 +185,7 @@ public class EmailSenderTests(PostgresFixture database) : IntegrationTestBase(da
         };
         var settings = new EmailOptions { FromName = "Solaris", FromAddress = "office@example.com" };
 
-        var mime = GmailSmtpEmailSender.BuildMime(message, settings);
+        var mime = GmailApiEmailSender.BuildMime(message, settings);
 
         mime.From.Mailboxes.Single().Address.Should().Be("office@example.com");
         mime.To.Mailboxes.Single().Address.Should().Be("jane.doe@example.com");
@@ -168,21 +202,21 @@ public class EmailSenderTests(PostgresFixture database) : IntegrationTestBase(da
     }
 
     [Fact]
-    public void GmailSmtp_Mime_WithoutReplyTo_HasNone()
+    public void GmailApi_Mime_WithoutReplyTo_HasNone()
     {
-        var mime = GmailSmtpEmailSender.BuildMime(Welcome,
+        var mime = GmailApiEmailSender.BuildMime(Welcome,
             new EmailOptions { FromName = "Solaris", FromAddress = "office@example.com" });
 
         mime.ReplyTo.Count.Should().Be(0);
     }
 
     [Fact]
-    public void GmailSmtp_Mime_FromTheOutbox_HasTheMessagesIdAsItsMessageId()
+    public void GmailApi_Mime_FromTheOutbox_HasTheMessagesIdAsItsMessageId()
     {
         // A re-send after a crash carries the same Message-ID, so it can be recognised as the same email
         var id = Guid.Parse("019a8a3e-7c41-7b12-9d3e-5a1c2b3d4e5f");
 
-        var mime = GmailSmtpEmailSender.BuildMime(Welcome with { OutboxMessageId = id },
+        var mime = GmailApiEmailSender.BuildMime(Welcome with { OutboxMessageId = id },
             new EmailOptions { FromName = "Solaris", FromAddress = "office@example.com" });
 
         mime.MessageId.Should().Be("019a8a3e-7c41-7b12-9d3e-5a1c2b3d4e5f@example.com");
@@ -190,7 +224,7 @@ public class EmailSenderTests(PostgresFixture database) : IntegrationTestBase(da
 
     [Theory]
     [InlineData("Recording", typeof(RecordingEmailSender))]
-    [InlineData("Gmail", typeof(GmailSmtpEmailSender))]
+    [InlineData("Gmail", typeof(GmailApiEmailSender))]
     public async Task WithoutTheHarness_TheSenderIsTheProviders(string provider, Type expected)
     {
         await using var services = BuildServices(harness: false, provider);
@@ -272,8 +306,6 @@ public class EmailSenderTests(PostgresFixture database) : IntegrationTestBase(da
             ["Email:FromName"] = "Solaris",
             ["Email:FromAddress"] = "sales@example.com",
             ["Email:SiteUrl"] = "https://solaris.test",
-            ["Email:Smtp:Host"] = "127.0.0.1",
-            ["Email:Smtp:Port"] = "25",
             ["Email:Gmail:ClientId"] = "client-id",
             ["Email:Gmail:ClientSecret"] = "client-secret",
             ["Email:Gmail:RefreshToken"] = "refresh-token"
@@ -306,5 +338,25 @@ public class EmailSenderTests(PostgresFixture database) : IntegrationTestBase(da
     private sealed class StubGmailAuth : IGmailAuthService
     {
         public Task<string> GetAccessTokenAsync() => Task.FromResult("access-token");
+    }
+
+    private static GmailApiEmailSender GmailApi(StubGmailApi gmail) =>
+        new(new HttpClient(gmail) { BaseAddress = GmailApiEmailSender.ApiAddress }, new StubGmailAuth(),
+            Options.Create(new EmailOptions { FromName = "Solaris", FromAddress = "office@example.com" }));
+
+    /// <summary>Gmail's API as the test needs it: one answer for every request, or no connection at all.</summary>
+    private sealed class StubGmailApi(HttpStatusCode status = HttpStatusCode.OK, string body = "{}", bool unreachable = false)
+        : HttpMessageHandler
+    {
+        public List<(HttpMethod Method, Uri? Uri, string? Authorization, System.Text.Json.JsonElement Json)> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (unreachable)
+                throw new HttpRequestException("Connection refused", new SocketException((int)SocketError.ConnectionRefused));
+            var json = await request.Content!.ReadFromJsonAsync<System.Text.Json.JsonElement>(cancellationToken);
+            Requests.Add((request.Method, request.RequestUri, request.Headers.Authorization?.ToString(), json));
+            return new HttpResponseMessage(status) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
+        }
     }
 }

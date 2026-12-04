@@ -332,7 +332,7 @@ public sealed class Seeder(AppDbContext context, IPasswordHasher hasher, string 
             var attempt = lead.CreatedAt;
             while (message.Status == OutboxMessageStatus.Pending)
             {
-                message.RecordFailure("The mail server smtp.gmail.com:587 can't be reached.", attempt);
+                message.RecordFailure("Gmail's API (gmail.googleapis.com) can't be reached.", attempt);
                 attempt = message.NextAttemptAt;
             }
             yield return message;

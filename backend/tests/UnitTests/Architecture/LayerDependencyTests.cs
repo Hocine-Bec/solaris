@@ -9,7 +9,7 @@ namespace UnitTests.Architecture;
 public class LayerDependencyTests
 {
     private static readonly string[] ForbiddenPrefixes =
-        ["Microsoft.EntityFrameworkCore", "Npgsql", "Hangfire", "MailKit"];
+        ["Microsoft.EntityFrameworkCore", "Npgsql", "Hangfire", "MimeKit"];
 
     private static readonly Dictionary<string, Assembly> Layers = new()
     {
@@ -32,6 +32,6 @@ public class LayerDependencyTests
             .ToList();
 
         // Assert
-        forbidden.Should().BeEmpty("{0} must not depend on EF Core, Npgsql, Hangfire or MailKit (ADR 1)", layer);
+        forbidden.Should().BeEmpty("{0} must not depend on EF Core, Npgsql, Hangfire or MimeKit (ADR 1)", layer);
     }
 }
