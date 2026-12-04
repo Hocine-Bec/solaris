@@ -46,7 +46,8 @@ public abstract class ApiTestBase(PostgresFixture database) : IntegrationTestBas
     /// true runs the outbox dispatcher, before the first call only.
     /// </summary>
     protected HttpClient CreateClient(Action<IServiceCollection>? configureServices = null,
-        string environment = "Testing", IDictionary<string, string>? settings = null, bool dispatcher = false)
+        string environment = "Testing", IDictionary<string, string>? settings = null, bool dispatcher = false,
+        bool followRedirects = true)
     {
         _factory ??= new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
@@ -72,7 +73,7 @@ public abstract class ApiTestBase(PostgresFixture database) : IntegrationTestBas
                 configureServices?.Invoke(services);
             });
         });
-        return _factory.CreateClient();
+        return _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = followRedirects });
     }
 
     /// <summary>The running API's services, once <see cref="CreateClient"/> has started it.</summary>
