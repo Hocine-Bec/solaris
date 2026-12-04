@@ -63,4 +63,20 @@ public class SimulatorTests(PostgresFixture database) : ApiTestBase(database)
         round.Systems.Should().Be(2);
         (await Context.EnergyReadings.Select(r => r.InstallationId).Distinct().ToListAsync(Ct)).Should().Equal(good.InstallationId);
     }
+
+    [Fact]
+    public async Task ARound_EveryKeyRefused_IsAWrongDevicesFile_AndNotComplete()
+    {
+        // Arrange - a devices file another seed wrote: neither key is this database's
+        var first = (await ADeviceAsync()) with { DeviceKey = "sol_dk_notakey_000000000000000000000000000001" };
+        var second = (await ADeviceAsync("2 Other St")) with { DeviceKey = "sol_dk_notakey_000000000000000000000000000002" };
+
+        // Act
+        var round = await Simulator.SendAsync(CreateClient(), [first, second], DateTime.UtcNow.AddHours(-3), DateTime.UtcNow, Ct);
+
+        // Assert - not complete, so its progress isn't saved and the gap is sent once the right file is back
+        round.KeysRefused.Should().Equal(first.InstallationId, second.InstallationId);
+        (round.WrongDevicesFile, round.Complete).Should().Be((true, false));
+        (await Context.EnergyReadings.CountAsync(Ct)).Should().Be(0);
+    }
 }
