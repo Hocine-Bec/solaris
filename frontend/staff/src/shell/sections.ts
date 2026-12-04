@@ -16,7 +16,7 @@ export const OFFICE: readonly Section[] = [
   { path: '/customers', label: 'Customers', title: 'Customers', icon: House },
   { path: '/installations', label: 'Installations', title: 'Installations', icon: SolarPanel },
   { path: '/production', label: 'Production', title: 'Production', icon: ChartColumn },
-  { path: '/notifications', label: 'Notifications', title: 'Failed notifications', icon: Mail },
+  { path: '/notifications', label: 'Notifications', title: 'Notifications', icon: Mail },
   { path: '/users', label: 'Users', title: 'Users', icon: Users },
 ];
 

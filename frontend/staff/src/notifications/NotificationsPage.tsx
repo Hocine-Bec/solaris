@@ -4,7 +4,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronDown, ChevronUp, CircleCheck, Inbox, ListRestart, LoaderCircle, Mail, RotateCcw } from 'lucide-react';
 import { ApiError } from '../api/errors';
-import { FAILED_PAGE_SIZE, failedPageKey, fetchFailed, retryAllFailed, retryNotification, type FailedNotification } from '../api/notifications';
+import { FAILED_PAGE_SIZE, RETRYING_KEY, failedPageKey, fetchFailed, fetchRetrying, retryAllFailed, retryNotification, type FailedNotification } from '../api/notifications';
 import { Dialog } from '../components/Dialog';
 import { Icon } from '../components/Icon';
 import { PageHead } from '../components/PageHead';
@@ -16,14 +16,18 @@ import { useCurrentUser } from '../session/session';
 import { opensFor } from '../shell/sections';
 import { Empty, NotAllowed } from '../states/States';
 import { QueryView } from '../states/QueryView';
+import { RetryingList } from './RetryingList';
 import { emailName, oneLine, stillFailed, toLine } from './view';
 
 const UNEXPECTED = 'Something went wrong in the app. Try again; if it happens again, report it.';
 const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : UNEXPECTED);
 
+/** The emails still being tried change as the outbox works: their list reloads this often while the page is open */
+const RETRYING_EVERY_MS = 30_000;
+
 /**
- * Failed notifications (FR-N2), from the approved design: the emails the outbox couldn't send in 24 hours of tries,
- * newest failure first. A click anywhere on a row opens its details (with the keyboard, the error's start is the
+ * Notifications (FR-N2), from the approved design: above, the emails the outbox is still trying (shown only when there
+ * are any, reloaded every 30 s); below, those it couldn't send in 24 hours of tries, newest failure first. A click anywhere on a row opens its details (with the keyboard, the error's start is the
  * button). Retry sends one again without asking, and the row says so; Retry all asks first. A retried email leaves the
  * list at the next load. Below 768 px the rows become cards.
  */
@@ -32,6 +36,9 @@ export function NotificationsPage() {
   const [params] = useSearchParams();
   const page = pageFrom(params.get('page'));
   const query = useQuery({ queryKey: failedPageKey(page), queryFn: ({ signal }) => fetchFailed(page, signal), enabled: me.role === 'Admin' });
+  const retrying = useQuery({
+    queryKey: RETRYING_KEY, queryFn: ({ signal }) => fetchRetrying(signal), enabled: me.role === 'Admin', refetchInterval: RETRYING_EVERY_MS,
+  });
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [sending, setSending] = useState<ReadonlySet<string>>(new Set());
   const [retryingAll, setRetryingAll] = useState(false);
@@ -70,7 +77,7 @@ export function NotificationsPage() {
 
   return (
     <>
-      <PageHead title="Failed notifications">
+      <PageHead title="Notifications">
         <div className="page-actions">
           {allRetried !== null && (
             <span className="saved" role="status"><Icon icon={CircleCheck} />{allRetried === 1 ? '1 email sending again' : `${allRetried} emails sending again`}</span>
@@ -82,8 +89,16 @@ export function NotificationsPage() {
           )}
         </div>
       </PageHead>
-      <p className="page-intro">Emails that still couldn't be sent after 24 hours of tries. A retry sends one again within seconds, and tries it for another 24 hours if it fails.</p>
+      <p className="page-intro">The emails the outbox couldn't send yet: those it is still trying, and those that failed after 24 hours of tries. A retry sends a failed one again within seconds, and tries it for another 24 hours.</p>
       {notice && <div className="page-notice"><FormNotice>{notice}</FormNotice></div>}
+      <RetryingList query={retrying} open={open} onToggle={toggle} />
+      {(retrying.data?.totalCount ?? 0) > 0 && (
+        <div className="list-head">
+          <h2 className="a-heading">Failed</h2>
+          {query.data && <span className="count">{query.data.totalCount}</span>}
+          <small>Tried for 24 hours; they wait for a retry.</small>
+        </div>
+      )}
       <QueryView
         query={query} what="the failed notifications" isEmpty={data => data.totalCount === 0}
         empty={<Empty icon={Inbox} title="Nothing has failed">Emails that still can't be sent after 24 hours of tries appear here, ready to retry.</Empty>}

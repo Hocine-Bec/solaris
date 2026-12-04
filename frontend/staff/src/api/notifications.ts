@@ -34,6 +34,35 @@ export type FailedPage = z.infer<typeof failedPageSchema>;
 
 export const FAILED_PAGE_SIZE = 20;
 
+/**
+ * An email the outbox is still trying after a failed attempt, or held back without a try of its own while the mail
+ * server couldn't be reached (GET /api/notifications/retrying)
+ */
+export const retryingNotificationSchema = failedNotificationSchema.extend({
+  nextAttemptAt: z.iso.datetime(),
+  /** The gap between attempts now, by the outbox's schedule: longer after each failure; null while held back */
+  retryEverySeconds: z.number().int().positive().nullable(),
+  /** No try of its own yet: it waits behind one that found the mail server unreachable */
+  heldBack: z.boolean(),
+  /** When it stops trying and becomes Failed: 24 hours after it was saved, or retried */
+  giveUpAt: z.iso.datetime(),
+});
+export type RetryingNotification = z.infer<typeof retryingNotificationSchema>;
+
+export const retryingPageSchema = z.object({
+  items: z.array(retryingNotificationSchema),
+  page: z.number().int(),
+  pageSize: z.number().int(),
+  totalCount: z.number().int(),
+});
+export type RetryingPage = z.infer<typeof retryingPageSchema>;
+
+export const RETRYING_KEY = ['notifications', 'retrying'] as const;
+
+/** The 20 emails tried last that are still being tried; the count says how many in all. */
+export const fetchRetrying = (signal?: AbortSignal) =>
+  request(`/notifications/retrying?page=1&pageSize=${FAILED_PAGE_SIZE}`, { schema: retryingPageSchema, signal });
+
 export const FAILED_KEY = ['notifications', 'failed'] as const;
 export const failedPageKey = (page: number) => [...FAILED_KEY, page] as const;
 

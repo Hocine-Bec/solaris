@@ -1,4 +1,4 @@
-/* Failed notifications, from the approved design: the table, its rows' details, and the cards below 768 px. */
+/* Notifications, from the approved design (the emails still being tried, and the failed ones): the table, its rows' details, and the cards below 768 px. */
 
 .page-intro { color: var(--muted); font-size: .875rem; max-width: 70ch; margin: -.6rem 0 1.25rem; }
 
@@ -42,3 +42,11 @@
   .fail-table { display: none; }
   .fail-cards { display: grid; gap: .75rem; }
 }
+
+/* The two lists' headings, when the emails still being tried show above the failed ones (design, section 07) */
+.list-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .6rem; margin: 1.6rem 0 .7rem; }
+.list-head:first-child { margin-top: .4rem; }
+.list-head .a-heading { font-size: 1rem; }
+.list-head .count { font: 500 .75rem/1 var(--font-mono); color: var(--muted); }
+.list-head small { color: var(--muted); font-size: .8rem; }
+.list-more { color: var(--muted); font-size: .8rem; margin-top: .6rem; }

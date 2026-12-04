@@ -4,9 +4,9 @@ The app [Solaris](../../README.md)'s staff work in: the office (Admin) runs lead
 production, failed notifications and accounts; technicians see the installations they're assigned to.
 
 **Status:** signing in, the app's frame, the Leads, Customers, Installations and Production screens, My work, the Users screens and
-Failed notifications are built: the session, the navigation by role, the account menu, the themes, the states every screen shares, the
+Notifications are built: the session, the navigation by role, the account menu, the themes, the states every screen shares, the
 client that talks to the API, the leads and their conversion, the customers, the installations, the fleet's production and each
-system's, a technician's own work, the staff accounts, and the failed emails.
+system's, a technician's own work, the staff accounts, and the emails still being tried or failed.
 
 ## Pages
 
@@ -20,7 +20,7 @@ system's, a technician's own work, the staff accounts, and the failed emails.
 | `/installations`, `/installations/:id` | The installations, and one installation (see Installations below); `?month=2026-11` or `?year=2026` opens its Production tab on that period |
 | `/production` | The fleet's day (see Production below) |
 | `/users`, `/users/:id` | The staff accounts, and one account (see Users below) |
-| `/notifications` | The emails that failed for good, and retrying them (see Failed notifications below) |
+| `/notifications` | The emails still being tried, and those that failed for good, with retrying them (see Notifications below) |
 | `/my-work`, `/my-work/:id` | A technician's work, and one installation they're assigned to (see My work below); an Admin who opens it sees Not allowed |
 | Any other | Page not found, inside the frame |
 
@@ -137,9 +137,16 @@ The Admin's screens for staff accounts (FR-U2, FR-U4), from the approved Users d
 - **The dialogs** are native modal `<dialog>`s: focus goes to the first field (or Cancel), Escape closes them and
   focus goes back to the button that opened them; a click outside doesn't close a form.
 
-## Failed notifications
+## Notifications
 
-The Admin's screen for the emails the outbox couldn't send in 24 hours of tries (FR-N2), from the approved design.
+The Admin's screen for the emails the outbox couldn't send yet (FR-N2), from the approved design: those it is still
+trying, and those it couldn't send in 24 hours of tries.
+
+- **Still being tried**, above, only when there are any: read-only (the outbox sends them again on its own), newest
+  try first, each with its next try, how often it goes again now ("Every 5 min now", from the API) and the tries so
+  far; a row opens on the whole last error and when it gives up. One held back behind an unreachable mail server
+  says so ("No try of its own yet"), with no error of its own. The 20 tried last, with the count; reloaded every
+  30 seconds while the page is open.
 
 - **The list** (`/notifications`, `?page=` past the first 20): newest failure first; which email (Welcome email, New
   lead alert), to whom (the office's alert names the lead it is about), when it last failed and after how many tries,
