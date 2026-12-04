@@ -136,6 +136,8 @@ public class SettingsValidationTests
     [InlineData("Email:SiteUrl", "solaris.example", "SiteUrl")]
     [InlineData("Outbox:MaxConcurrentSends", "0", "MaxConcurrentSends")]
     [InlineData("Outbox:MaxConcurrentSends", "21", "MaxConcurrentSends")]
+    [InlineData("Jobs:WorkerCount", "0", "WorkerCount")]
+    [InlineData("Jobs:WorkerCount", "21", "WorkerCount")]
     public void Startup_SettingInvalid_FailsNamingTheSetting(string key, string value, string member)
     {
         // Arrange

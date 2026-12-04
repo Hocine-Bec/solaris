@@ -63,6 +63,10 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(OutboxOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddOptions<JobsOptions>()
+            .Bind(configuration.GetSection(JobsOptions.SectionName))
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
         services.AddOptions<NotificationsOptions>()
             .Bind(configuration.GetSection(NotificationsOptions.SectionName))
             .Validate<IHostEnvironment>(
@@ -112,7 +116,11 @@ public static class DependencyInjection
         services.RemoveAll<JobStorage>();
         services.AddSingleton<JobStorage>(provider => provider.GetRequiredService<PostgreSqlStorage>());
 
-        services.AddHangfireServer();
+        services.AddHangfireServer((provider, server) =>
+        {
+            if (provider.GetRequiredService<IOptions<JobsOptions>>().Value.WorkerCount is { } workers)
+                server.WorkerCount = workers;
+        });
 
         //Configure Jwt settings
         services.AddAuthentication(options =>
